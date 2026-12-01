@@ -218,7 +218,7 @@ pub fn strip_actor_stage_suffix(event: &str) -> Option<String> {
     static SUFFIX_RE: OnceLock<Regex> = OnceLock::new();
     let re = SUFFIX_RE.get_or_init(|| Regex::new(r"_(A\d+_S\d+)$").expect("static regex is valid"));
     let caps = re.captures(event)?;
-    let base = &event[..caps.get(1).unwrap().start()];
+    let base = &event[..caps.get(0).unwrap().start()];
     if base.is_empty() {
         None
     } else {
