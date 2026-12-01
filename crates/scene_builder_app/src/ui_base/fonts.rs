@@ -1,7 +1,11 @@
+//! Font configuration for the application.
+//!
+//! Prefers Tahoma for UI text (falling back to Verdana / Liberation / Segoe)
+
 use egui::FontFamily;
 use std::path::{Path, PathBuf};
 
-/// Prefer Tahoma for UI text; fall back to Verdana / Liberation / Segoe.
+/// Attempts to load fonts from common system paths, falling back to egui defaults if none are found.
 pub fn configure_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
@@ -48,9 +52,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
             .insert(0, "slsb_mono".into());
     }
 
-    // Tahoma / Liberation omit dingbats (✎ ✕ ⚠ ◆). egui's last fallback
-    // (emoji-icon-font) maps those codepoints to empty boxes, so icons look
-    // like tofu unless a real symbol font sits ahead of it.
+    // Tahoma / Liberation omit dingbats (✎ ✕ ⚠ ◆)
     let symbol_candidates = [
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -87,6 +89,7 @@ fn prepend_after_primary(family: &mut Vec<String>, primary: &str, fallback: &str
     family.insert(idx, fallback.into());
 }
 
+/// Prefer Tahoma for UI text; fall back to Verdana / Liberation / Segoe.
 fn load_tahoma() -> Option<Vec<u8>> {
     let mut paths: Vec<PathBuf> = vec![
         PathBuf::from(r"C:\Windows\Fonts\tahoma.ttf"),

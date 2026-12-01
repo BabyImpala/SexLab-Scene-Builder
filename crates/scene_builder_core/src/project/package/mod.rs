@@ -1,0 +1,537 @@
+//! Package module — project load/save, SLAL import/export, FNIS generation.
+//!
+//! Split from monolithic `package.rs` (2135 lines) into focused submodules:
+//!
+//! - [`types`] — `ExportKind`, `EnrichSummary`, version constant
+//! - [`crud`] — `Package` struct definition, core CRUD operations
+//! - [`import_slal`] — SLAL pack/JSON import parsing
+//! - [`export`] — SLSB build orchestration, path resolution
+//! - [`export_slal`] — SLAL JSON export, animation conversion
+//! - [`fnis`] — FNIS AnimList file generation
+//! - [`enrich`] — Animation enrichment from FNIS/SLAnim sources
+//! - [`write_slr`] — `.slr` binary serialization (`EncodeBinary`)
+//! - [`import_offsets`] — YAML offset import
+//! - [`slal_io`] — SLAL file discovery helpers
+
+pub mod crud;
+pub mod enrich;
+pub mod export;
+pub mod export_slal;
+pub mod fnis;
+pub mod import_offsets;
+pub mod import_slal;
+pub mod slal_io;
+pub mod types;
+pub mod write_slr;
+
+pub use crud::Package;
+pub use export::dir_nonempty;
+pub use types::{EnrichSummary, ExportKind, VERSION};
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        export::{dir_nonempty, merge_dir_contents},
+        export_slal::{infer_add_cum, scene_to_slal_animation},
+        fnis::{flush_fnis_lists, strip_actor_stage_suffix, write_fnis_line},
+        Package,
+    };
+    use crate::project::define::Sex;
+    use crate::project::position::Position;
+    use crate::project::position_info::PositionInfo;
+    use crate::project::scene::Scene;
+    use crate::racekeys::map_race_to_folder;
+    use crate::project::stage::{Extra as StageExtra, Stage};
+    use crate::project::NanoID;
+    use std::collections::HashMap;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn test_stage(id: &str, positions: Vec<Position>, sound: &str) -> Stage {
+        Stage {
+            id: NanoID(id.into()),
+            name: String::new(),
+            positions,
+            tags: vec![],
+            extra: StageExtra {
+                fixed_len: 0.0,
+                nav_text: String::new(),
+                sound: sound.into(),
+            },
+        }
+    }
+
+    fn test_pos(event: &str) -> Position {
+        let mut p = Position::new(None);
+        p.event = vec![event.into()];
+        p
+    }
+
+    #[test]
+    fn fnis_mod_name_matches_pack_name_for_convert_workflow() {
+        let mut pack = Package::new();
+        pack.pack_name = "BPAnims".into();
+        pack.pack_author = "Unknown".into();
+        // Author must not change the FNIS folder — overlays expect animations/BPAnims/
+        assert_eq!(pack.fnis_mod_name(), "BPAnims");
+        assert_eq!(pack.slr_file_stem(), "BPAnims");
+
+        pack.pack_name = "Billyy_Human".into();
+        pack.pack_author = "Billyy".into();
+        assert_eq!(pack.fnis_mod_name(), "Billyy_Human");
+
+        pack.pack_name.clear();
+        pack.prefix_hash = NanoID("yhd9".into());
+        assert_eq!(pack.fnis_mod_name(), "yhd9");
+    }
+
+    #[test]
+    fn merge_dir_contents_overwrites_and_keeps_extras() {
+        let tmp = std::env::temp_dir().join(format!("slsb_merge_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let src = tmp.join("src");
+        let dst = tmp.join("dst");
+        fs::create_dir_all(src.join("a")).unwrap();
+        fs::create_dir_all(dst.join("a")).unwrap();
+        fs::write(src.join("a/file.txt"), b"new").unwrap();
+        fs::write(dst.join("a/file.txt"), b"old").unwrap();
+        fs::write(dst.join("a/clip.hkx"), b"keep").unwrap();
+        merge_dir_contents(&src, &dst).unwrap();
+        assert_eq!(fs::read(dst.join("a/file.txt")).unwrap(), b"new");
+        assert_eq!(fs::read(dst.join("a/clip.hkx")).unwrap(), b"keep");
+        assert!(dir_nonempty(&dst));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn pack_version_round_trips_in_project_json_only() {
+        let mut pack = Package::new();
+        pack.pack_name = "AnPack".into();
+        pack.pack_author = "Author".into();
+        pack.pack_version = "1.2.3".into();
+        let json = serde_json::to_string(&pack).unwrap();
+        assert!(json.contains("\"pack_version\":\"1.2.3\""));
+        let loaded: Package = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.pack_version, "1.2.3");
+        let legacy = r#"{
+            "version": 4,
+            "pack_name": "AnPack",
+            "pack_author": "Author",
+            "prefix_hash": "abcd",
+            "scenes": {}
+        }"#;
+        let legacy_pack: Package = serde_json::from_str(legacy).unwrap();
+        assert!(legacy_pack.pack_version.is_empty());
+    }
+
+    #[test]
+    fn slr_uses_pack_name_and_optional_version() {
+        let mut pack = Package::new();
+        pack.pack_name = "BPAnims".into();
+        pack.pack_author = "3jiou".into();
+        assert_eq!(pack.fnis_mod_name(), "BPAnims");
+        assert_eq!(pack.slr_file_stem(), "BPAnims");
+
+        pack.pack_version = "1.2.3".into();
+        assert_eq!(pack.fnis_mod_name(), "BPAnims");
+        assert_eq!(pack.slr_file_stem(), "BPAnims_1.2.3");
+
+        let out = std::env::temp_dir().join(format!("slsb_pack_paths_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        fs::create_dir_all(&out).unwrap();
+        pack.build(out.clone()).unwrap();
+        let slr = out
+            .join("SKSE")
+            .join("SexLab")
+            .join("Registry")
+            .join("BPAnims_1.2.3.slr");
+        assert!(slr.is_file(), "missing {}", slr.display());
+        pack.write_slal(&out).unwrap();
+        let slal = out
+            .join("SLAnims")
+            .join("json")
+            .join("BPAnims.json");
+        assert!(slal.is_file(), "missing {}", slal.display());
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn strips_actor_stage_event_suffix() {
+        assert_eq!(
+            strip_actor_stage_suffix("B_B_CGGrind_A1_S1").as_deref(),
+            Some("B_B_CGGrind")
+        );
+        assert_eq!(
+            strip_actor_stage_suffix("B_B_CGGrind_A2_S5").as_deref(),
+            Some("B_B_CGGrind")
+        );
+        assert_eq!(strip_actor_stage_suffix("NoSuffix"), None);
+    }
+
+    #[test]
+    fn infers_vaginal_add_cum_for_female() {
+        let tags = vec!["Creampie".into(), "Vaginal".into()];
+        assert_eq!(infer_add_cum(&tags, "Female"), Some(1));
+        assert_eq!(infer_add_cum(&tags, "Male"), None);
+    }
+
+    #[test]
+    fn male_with_futa_exports_as_male_strap_on() {
+        let info = PositionInfo {
+            sex: Sex {
+                male: true,
+                female: false,
+                futa: true,
+            },
+            ..Default::default()
+        };
+        let (ty, _, strap) = super::export_slal::slal_actor_type(&info).unwrap();
+        assert_eq!(ty, "Male");
+        assert!(strap);
+    }
+
+    #[test]
+    fn female_with_futa_exports_as_female() {
+        let info = PositionInfo {
+            sex: Sex {
+                male: false,
+                female: true,
+                futa: true,
+            },
+            ..Default::default()
+        };
+        let (ty, _, strap) = super::export_slal::slal_actor_type(&info).unwrap();
+        assert_eq!(ty, "Female");
+        assert!(!strap);
+    }
+
+    #[test]
+    fn slal_export_emits_position_flags_and_sos() {
+        let mut female = test_pos("TestAnim_A1_S1");
+        female.open_mouth = true;
+        female.silent = true;
+        let mut male = test_pos("TestAnim_A2_S1");
+        male.strap_on = true;
+        male.schlong = 4;
+
+        let stage = test_stage("stg1", vec![female, male], "");
+        let scene = Scene {
+            name: "Test Anim".into(),
+            stages: vec![stage],
+            positions: vec![
+                PositionInfo {
+                    sex: Sex {
+                        male: false,
+                        female: true,
+                        futa: false,
+                    },
+                    ..Default::default()
+                },
+                PositionInfo {
+                    sex: Sex {
+                        male: true,
+                        female: false,
+                        futa: false,
+                    },
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let anim = scene_to_slal_animation(&scene).unwrap();
+        let actors = anim["actors"].as_array().unwrap();
+        let f0 = &actors[0]["stages"][0];
+        assert_eq!(f0["open_mouth"], true);
+        assert_eq!(f0["silent"], true);
+        assert!(f0.get("strap_on").is_none());
+        assert!(f0.get("sos").is_none());
+
+        let m0 = &actors[1]["stages"][0];
+        assert_eq!(m0["strap_on"], true);
+        assert_eq!(m0["sos"], 4);
+        assert!(m0.get("open_mouth").is_none());
+    }
+
+    #[test]
+    fn slal_export_male_futa_still_writes_strap_on() {
+        let male = test_pos("TestAnim_A1_S1");
+        let stage = test_stage("stg1", vec![male], "");
+        let scene = Scene {
+            name: "Futa Slot".into(),
+            stages: vec![stage],
+            positions: vec![PositionInfo {
+                sex: Sex {
+                    male: true,
+                    female: false,
+                    futa: true,
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let anim = scene_to_slal_animation(&scene).unwrap();
+        assert_eq!(anim["actors"][0]["type"], "Male");
+        assert_eq!(anim["actors"][0]["stages"][0]["strap_on"], true);
+    }
+
+    #[test]
+    fn slal_export_emits_anim_sound_and_stage_override() {
+        let s1 = test_stage("stg1", vec![test_pos("SoundAnim_A1_S1")], "Squishing");
+        let s2 = test_stage("stg2", vec![test_pos("SoundAnim_A1_S2")], "Sucking");
+        let scene = Scene {
+            name: "Sound Test".into(),
+            stages: vec![s1, s2],
+            positions: vec![PositionInfo {
+                sex: Sex {
+                    male: false,
+                    female: true,
+                    futa: false,
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let anim = scene_to_slal_animation(&scene).unwrap();
+        assert_eq!(anim["sound"], "Squishing");
+        let stages = anim["stages"].as_array().unwrap();
+        assert_eq!(stages.len(), 1);
+        assert_eq!(stages[0]["number"], 2);
+        assert_eq!(stages[0]["sound"], "Sucking");
+    }
+
+    #[test]
+    fn enrich_from_fnis_overwrites_anim_obj_by_event() {
+        let mut male = test_pos("yhd9B_Billyy_ChairDildo_A1_S1");
+        male.anim_obj = String::new();
+        let stage = test_stage("stg1", vec![male], "");
+        let mut pack = Package::new();
+        let scene = Scene {
+            name: "Chair Dildo".into(),
+            stages: vec![stage],
+            positions: vec![PositionInfo {
+                sex: Sex {
+                    male: false,
+                    female: true,
+                    futa: false,
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        pack.scenes.insert(scene.id.clone(), scene);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "slsb_fnis_enrich_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let list = tmp.join("FNIS_Test_List.txt");
+        fs::write(
+            &list,
+            "s -o B_Billyy_ChairDildo_A1_S1 Chair.hkx AOChairA AOShockyDogDildoB\n",
+        )
+        .unwrap();
+
+        let summary = pack.enrich_from_fnis_paths(&[list]).unwrap();
+        assert_eq!(summary.positions_updated, 1);
+        let scene = pack.scenes.values().next().unwrap();
+        assert_eq!(
+            scene.stages[0].positions[0].anim_obj,
+            "AOChairA,AOShockyDogDildoB"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn from_slal_pack_auto_enriches_fnis_lists() {
+        let tmp = std::env::temp_dir().join(format!(
+            "slsb_slal_pack_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let json = tmp.join("pack.json");
+        fs::write(
+            &json,
+            r#"{
+  "name": "TestPack",
+  "animations": [
+    {
+      "name": "Chair Dildo",
+      "creature_race": "",
+      "tags": "Furniture",
+      "actors": [
+        {
+          "type": "female",
+          "stages": [
+            { "id": "yhd9B_Billyy_ChairDildo_A1_S1" }
+          ]
+        }
+      ]
+    }
+  ]
+}"#,
+        )
+        .unwrap();
+
+        let anim_dir = tmp
+            .join("meshes")
+            .join("actors")
+            .join("character")
+            .join("animations")
+            .join("TestPack");
+        fs::create_dir_all(&anim_dir).unwrap();
+        fs::write(
+            anim_dir.join("FNIS_TestPack_List.txt"),
+            "s -o B_Billyy_ChairDildo_A1_S1 Chair.hkx AOChairA AOShockyDogDildoB\n",
+        )
+        .unwrap();
+
+        let pack = Package::from_slal_pack(tmp.clone(), None).unwrap();
+        assert_eq!(pack.pack_name, "TestPack");
+        assert_eq!(pack.scenes.len(), 1);
+        let scene = pack.scenes.values().next().unwrap();
+        assert_eq!(
+            scene.stages[0].positions[0].anim_obj,
+            "AOChairA,AOShockyDogDildoB"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn slal_timer_converts_ms_to_seconds() {
+        assert!((super::export_slal::slal_timer_seconds(5000.0) - 5.0).abs() < f32::EPSILON);
+        assert_eq!(super::export_slal::slal_timer_seconds(0.0), 0.0);
+    }
+
+    #[test]
+    fn race_folders_use_forward_slashes() {
+        assert_eq!(map_race_to_folder("Human").unwrap(), "character");
+        assert_eq!(map_race_to_folder("Ash Hopper").unwrap(), "dlc02/scrib");
+        assert_eq!(map_race_to_folder("Chaurus Hunter").unwrap(), "dlc01/chaurusflyer");
+        assert!(!map_race_to_folder("Boar").unwrap().contains('\\'));
+    }
+
+    #[test]
+    fn fnis_lists_use_nested_paths_and_crlf() {
+        let tmp = std::env::temp_dir().join(format!(
+            "slsb_fnis_layout_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut events: HashMap<&str, Vec<String>> = HashMap::new();
+        events.insert("Human", vec!["b -md abcdEvent Event.hkx".into()]);
+        events.insert(
+            "Ash Hopper",
+            vec!["b -md abcdHopper Hopper.hkx".into()],
+        );
+        flush_fnis_lists(&tmp, "AnPack", &events, false).unwrap();
+
+        let human = tmp
+            .join("meshes")
+            .join("actors")
+            .join("character")
+            .join("animations")
+            .join("AnPack")
+            .join("FNIS_AnPack_List.txt");
+        let hopper = tmp
+            .join("meshes")
+            .join("actors")
+            .join("dlc02")
+            .join("scrib")
+            .join("animations")
+            .join("AnPack")
+            .join("FNIS_AnPack_scrib_List.txt");
+        assert!(human.is_file(), "missing {}", human.display());
+        assert!(hopper.is_file(), "missing {}", hopper.display());
+
+        let human_bytes = fs::read(&human).unwrap();
+        assert!(
+            human_bytes.windows(2).any(|w| w == b"\r\n"),
+            "AnimList must use CRLF for Pandora/FNIS on Windows"
+        );
+        assert_eq!(
+            human_bytes.iter().filter(|&&b| b == b'\n').count(),
+            human_bytes.windows(2).filter(|w| *w == b"\r\n").count(),
+            "every LF must be part of CRLF"
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn write_fnis_line_emits_crlf() {
+        let tmp = std::env::temp_dir().join(format!("slsb_fnis_line_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let path = tmp.join("list.txt");
+        {
+            let file = fs::File::create(&path).unwrap();
+            let mut w = std::io::BufWriter::new(file);
+            write_fnis_line(&mut w, "b -md abcdE E.hkx").unwrap();
+            write_fnis_line(&mut w, "").unwrap();
+        }
+        assert_eq!(fs::read(&path).unwrap(), b"b -md abcdE E.hkx\r\n\r\n");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn billy_human_build_writes_detectable_layout() {
+        // Local-machine corpus: pass the Billyy_Human `.slsb.json` path via env var.
+        let src = match std::env::var("SLSB_BILLY_HUMAN_SRC") {
+            Ok(p) => PathBuf::from(p),
+            Err(_) => {
+                eprintln!("skip: set SLSB_BILLY_HUMAN_SRC to run the Billyy_Human build test");
+                return;
+            }
+        };
+        if !src.is_file() {
+            panic!("SLSB_BILLY_HUMAN_SRC is not a file: {}", src.display());
+        }
+        let file = fs::File::open(&src).unwrap();
+        let project = Package::from_file(file).unwrap();
+        let out = std::env::temp_dir().join(format!(
+            "slsb_billy_build_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&out);
+        project.build(out.clone()).unwrap();
+
+        let list = out
+            .join("meshes")
+            .join("actors")
+            .join("character")
+            .join("animations")
+            .join("Billyy_Human")
+            .join("FNIS_Billyy_Human_List.txt");
+        let behavior = out
+            .join("meshes")
+            .join("actors")
+            .join("character")
+            .join("behaviors")
+            .join("FNIS_Billyy_Human_Behavior.hkx");
+        let slr = out
+            .join("SKSE")
+            .join("SexLab")
+            .join("Registry")
+            .join("Billyy_Human.slr");
+        assert!(list.is_file(), "missing AnimList {}", list.display());
+        assert!(behavior.is_file(), "missing Behavior {}", behavior.display());
+        assert!(slr.is_file(), "missing registry {}", slr.display());
+        let list_bytes = fs::read(&list).unwrap();
+        assert!(list_bytes.windows(2).any(|w| w == b"\r\n"));
+        // Behavior gen only succeeds when AnimList path matches Pandora layout.
+        assert!(
+            crate::project::behavior_gen::behavior_path_for_list(&list).is_some(),
+            "AnimList path not recognized as FNIS layout: {}",
+            list.display()
+        );
+
+        let _ = fs::remove_dir_all(&out);
+    }
+}

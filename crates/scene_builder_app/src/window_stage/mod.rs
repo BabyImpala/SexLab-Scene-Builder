@@ -1,0 +1,20 @@
+//! The stage editor: name/save/cancel, local undo/redo, the Position stepper,
+//! Navigation/Fixed-Duration/Sound, Stage Tags, and per-position fields.
+//!
+//! Split into focused submodules rather than one large file:
+//! - [`editor_form`] — top-level form orchestrator.
+//! - [`state`] — `StageEditorState`, `StageEditorAction`, undo/redo behavior.
+//! - [`validation`] — save-time validation.
+//! - [`header`] — name/save/cancel row, undo/redo buttons, Position stepper,
+//!   Navigation/Fixed-Duration/Sound column.
+//! - [`tags_section`] — the Stage Tags card.
+//! - [`positions`] — the Positions card: tab bar plus the per-position form.
+//! - [`viewport`] — child viewport creation, bridge, and close handling.
+
+pub mod editor_form;
+pub mod editor_states;
+pub mod header;
+pub mod positions;
+pub mod stage_tag_card;
+pub mod validation;
+pub mod viewport;

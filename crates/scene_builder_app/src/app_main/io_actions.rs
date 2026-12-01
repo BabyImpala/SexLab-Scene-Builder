@@ -1,0 +1,307 @@
+use log::{error, info};
+use std::path::PathBuf;
+use std::thread;
+use egui::Context;
+use scene_builder_core::Progress;
+use scene_builder_core::project::package;
+use scene_builder_core::project::package::{ExportKind, Package};
+use crate::app_prefs::constants;
+use crate::ui_element::progress_track::{JobUi, JobEvent, ChannelProgress};
+use super::app_base::{DialogResult, ExportConfirm, SceneBuilderApp};
+
+impl SceneBuilderApp {
+    pub(crate) fn save_project(&mut self, save_as: bool) {
+        if !save_as && !self.package.pack_path.as_os_str().is_empty() {
+            let path = self.package.pack_path.clone();
+            match self.package.write(path) {
+                Ok(()) => {
+                    self.dirty = false;
+                    self.status = "Saved".into();
+                    self.status_bar_dismissed = false;
+                }
+                Err(e) => {
+                    self.status = format!("Save failed: {e}");
+                    self.status_bar_dismissed = false;
+                    error!("{e}");
+                }
+            }
+        } else {
+            self.spawn_save_as_dialog();
+        }
+    }
+
+    pub(crate) fn request_export(&mut self, kind: ExportKind) {
+        if self.prefs.hide_export_clip_tip {
+            self.spawn_export_dialog(kind);
+        } else {
+            self.export_confirm = Some(ExportConfirm::Tip {
+                kind,
+                dont_show: false,
+            });
+        }
+    }
+
+    pub(crate) fn export_dir_chosen(&mut self, path: PathBuf, kind: ExportKind) {
+        let (_, write_roots) = self.package.resolve_export_paths(&path, kind);
+        let would_merge = write_roots
+            .iter()
+            .any(|p| package::dir_nonempty(p));
+        if would_merge && !self.prefs.hide_export_merge_warn {
+            self.export_confirm = Some(ExportConfirm::Merge {
+                path,
+                kind,
+                dont_show: false,
+            });
+        } else {
+            self.start_export(path, kind);
+        }
+    }
+
+    pub(crate) fn start_export(&mut self, parent: PathBuf, kind: ExportKind) {
+        let pack = self.package.clone();
+        let tx = self.job_tx.clone();
+        self.job = JobUi {
+            active: true,
+            title: "Export".into(),
+            message: "Starting…".into(),
+            fraction: 0.0,
+        };
+        thread::spawn(move || {
+            let progress = ChannelProgress::new(tx.clone());
+            progress.set_title("Export");
+            progress.set_message("Resolving paths…");
+            progress.set_fraction(constants::PROGRESS_EXPORT_INITIAL);
+            let (pack_root, _) = pack.resolve_export_paths(&parent, kind);
+            progress.set_message(format!("Writing to {}…", pack_root.display()).as_str());
+            progress.set_fraction(constants::PROGRESS_EXPORT_WRITING);
+            let result = pack.export_into(&pack_root, kind);
+            match result {
+                Ok(()) => {
+                    progress.set_fraction(1.0);
+                    progress.set_message("Done");
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: true,
+                        message: format!("Exported to {}", pack_root.display()),
+                    });
+                }
+                Err(e) => {
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: false,
+                        message: e,
+                    });
+                }
+            }
+        });
+    }
+
+    pub(crate) fn start_slal_pack_import(&mut self, dir: PathBuf) {
+        let tx = self.job_tx.clone();
+        self.job = JobUi {
+            active: true,
+            title: "Import SLAL pack".into(),
+            message: "Scanning folder…".into(),
+            fraction: constants::PROGRESS_IMPORT_INITIAL,
+        };
+        thread::spawn(move || {
+            let progress = ChannelProgress::new(tx.clone());
+            progress.set_title("Import SLAL pack");
+            progress.set_message("Reading pack…");
+            match Package::from_slal_pack(dir, Some(&progress))
+            {
+                Ok(pack) => {
+                    let n = pack.scenes.len();
+                    let _ = tx.send(JobEvent::PackageUpdated {
+                        package: pack,
+                        message: format!("Imported {n} scene(s) from SLAL pack"),
+                        dirty: false, // Fresh SLAL import: new baseline, not an unsaved edit.
+                    });
+                }
+                Err(e) => {
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: false,
+                        message: e,
+                    });
+                }
+            }
+        });
+    }
+
+    pub(crate) fn start_enrich_slanim(&mut self, paths: Vec<PathBuf>) {
+        let mut pack = self.package.clone();
+        let tx = self.job_tx.clone();
+        self.job = JobUi {
+            active: true,
+            title: "Enrich SLAnim".into(),
+            message: "Reading sources…".into(),
+            fraction: constants::PROGRESS_ENRICH_SLANIM,
+        };
+        thread::spawn(move || {
+            let progress = ChannelProgress::new(tx.clone());
+            progress.set_title("Enrich SLAnim");
+            progress.set_message("Applying…");
+            match pack.enrich_from_slanim_paths(&paths) {
+                Ok(summary) => {
+                    let msg = summary.message();
+                    let _ = tx.send(JobEvent::PackageUpdated {
+                        package: pack,
+                        message: msg,
+                        dirty: true, // Enrich-in-place modifies the working package.
+                    });
+                }
+                Err(e) => {
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: false,
+                        message: e,
+                    });
+                }
+            }
+        });
+    }
+
+    pub(crate) fn start_enrich_fnis(&mut self, paths: Vec<PathBuf>) {
+        let mut pack = self.package.clone();
+        let tx = self.job_tx.clone();
+        self.job = JobUi {
+            active: true,
+            title: "Enrich FNIS".into(),
+            message: "Reading AnimLists…".into(),
+            fraction: constants::PROGRESS_ENRICH_FNIS,
+        };
+        thread::spawn(move || {
+            let progress = ChannelProgress::new(tx.clone());
+            progress.set_title("Enrich FNIS");
+            progress.set_message("Applying…");
+            match pack.enrich_from_fnis_paths(&paths) {
+                Ok(summary) => {
+                    let msg = summary.message_fnis();
+                    let _ = tx.send(JobEvent::PackageUpdated {
+                        package: pack,
+                        message: msg,
+                        dirty: true, // Enrich-in-place modifies the working package.
+                    });
+                }
+                Err(e) => {
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: false,
+                        message: e,
+                    });
+                }
+            }
+        });
+    }
+
+    pub(crate) fn poll_channels(&mut self, ctx: &Context) {
+        while let Ok(ev) = self.job_rx.try_recv() {
+            match ev {
+                JobEvent::Progress {
+                    title,
+                    message,
+                    fraction,
+                } => {
+                    self.job.active = true;
+                    self.job.title = title;
+                    self.job.message = message;
+                    self.job.fraction = fraction;
+                }
+                JobEvent::Finished { ok, message } => {
+                    self.job.active = false;
+                    self.status = message.clone();
+                    if !ok {
+                        error!("{message}");
+                    } else {
+                        info!("{message}");
+                    }
+                }
+                JobEvent::PackageUpdated { package, message, dirty } => {
+                    self.package = package;
+                    self.dirty = dirty;
+                    self.job.active = false;
+                    self.close_stage_editor();
+                    self.status = message;
+                    if let Some(id) = self.package.scenes.keys().next().cloned() {
+                        self.select_scene(id);
+                    } else {
+                        self.selected_scene = None;
+                        self.selected_stage = None;
+                    }
+                }
+            }
+            ctx.request_repaint();
+        }
+
+        while let Ok(ev) = self.dialog_rx.try_recv() {
+            match ev {
+                DialogResult::Open(path) => match Package::load_from_path(path) {
+                    Ok(pack) => {
+                        self.package = pack;
+                        self.dirty = false;
+                        self.close_stage_editor();
+                        self.status = format!("Opened {}", self.package.pack_path.display());
+                        if let Some(id) = self.package.scenes.keys().next().cloned() {
+                            self.select_scene(id);
+                        } else {
+                            self.selected_scene = None;
+                            self.selected_stage = None;
+                        }
+                    }
+                    Err(e) => {
+                        self.status = format!("Open failed: {e}");
+                        error!("{e}");
+                    }
+                },
+                DialogResult::OpenSLAL(path) => self.start_slal_pack_import(path),
+                DialogResult::OpenOffset(path) => {
+                    match self.package.import_offset_from_path(path) {
+                        Ok(()) => {
+                            self.dirty = true;
+                            self.status = "Imported offsets".into();
+                        }
+                        Err(e) => {
+                            self.status = format!("Offset import failed: {e}");
+                            error!("{e}");
+                        }
+                    }
+                }
+                DialogResult::SaveAs(path) => match self.package.write(path) {
+                    Ok(()) => {
+                        self.dirty = false;
+                        self.status = "Saved".into();
+                        self.status_bar_dismissed = false;
+                    }
+                    Err(e) => {
+                        self.status = format!("Save failed: {e}");
+                        self.status_bar_dismissed = false;
+                        error!("{e}");
+                    }
+                },
+                DialogResult::ExportDir { path, kind } => self.export_dir_chosen(path, kind),
+                DialogResult::EnrichSlAnim(paths) => self.start_enrich_slanim(paths),
+                DialogResult::EnrichFNIS(paths) => self.start_enrich_fnis(paths),
+                DialogResult::PickPositionHkx {
+                    tab,
+                    event_idx,
+                    path,
+                } => {
+                    // Route to the stage editor if it's still open.
+                    if let Some(bridge) = &self.stage_editor_bridge {
+                        if let Ok(mut b) = bridge.lock() {
+                            if let Some(pos) = b.editor.draft.positions.get_mut(tab) {
+                                let stem = path
+                                    .file_stem()
+                                    .map(|s| s.to_string_lossy().to_string())
+                                    .unwrap_or_default();
+                                if let Some(slot) = pos.event.get_mut(event_idx) {
+                                    *slot = stem;
+                                } else if event_idx == pos.event.len() {
+                                    pos.event.push(stem);
+                                }
+                            }
+                        }
+                    }
+                }
+                DialogResult::Cancelled => {}
+            }
+            ctx.request_repaint();
+        }
+    }
+}

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy)]
 pub enum RaceKey {
@@ -131,8 +132,62 @@ pub fn map_racekey_to_legacy(racekey: &str) -> Result<String, String> {
         .ok_or_else(|| format!("Unrecognized race key for SLAL export: {}", racekey))
 }
 
-fn get_race_map() -> HashMap<String, RaceKey> {
-    HashMap::from([
+/// Mesh folder under `meshes/actors/` for a race key.
+/// Uses `/` so `Path::join` works on Windows and Linux.
+pub fn map_race_to_folder(race: &str) -> Result<String, ()> {
+    match race {
+        "Human" => Ok("character".into()),
+        "Ash Hopper" => Ok("dlc02/scrib".into()),
+        "Bear" => Ok("bear".into()),
+        "Boar" | "Boar (Any)" | "Boar (Mounted)" => Ok("dlc02/boarriekling".into()),
+        "Canine" | "Dog" | "Wolf" | "Fox" => Ok("canine".into()),
+        "Chaurus" | "Chaurus Reaper" => Ok("chaurus".into()),
+        "Chaurus Hunter" => Ok("dlc01/chaurusflyer".into()),
+        "Chicken" => Ok("ambient/chicken".into()),
+        "Cow" => Ok("cow".into()),
+        "Deer" => Ok("deer".into()),
+        "Dragon Priest" => Ok("dragonpriest".into()),
+        "Dragon" => Ok("dragon".into()),
+        "Draugr" => Ok("draugr".into()),
+        "Dwarven Ballista" => Ok("dlc02/dwarvenballistacenturion".into()),
+        "Dwarven Centurion" => Ok("dwarvensteamcenturion".into()),
+        "Dwarven Sphere" => Ok("dwarvenspherecenturion".into()),
+        "Dwarven Spider" => Ok("dwarvenspider".into()),
+        "Falmer" => Ok("falmer".into()),
+        "Flame Atronach" => Ok("atronachflame".into()),
+        "Frost Atronach" => Ok("atronachfrost".into()),
+        "Storm Atronach" => Ok("atronachstorm".into()),
+        "Gargoyle" => Ok("dlc01/vampirebrute".into()),
+        "Giant" => Ok("giant".into()),
+        "Goat" => Ok("goat".into()),
+        "Hagraven" => Ok("hagraven".into()),
+        "Horker" => Ok("horker".into()),
+        "Horse" => Ok("horse".into()),
+        "Ice Wraith" => Ok("icewraith".into()),
+        "Lurker" => Ok("dlc02/benthiclurker".into()),
+        "Mammoth" => Ok("mammoth".into()),
+        "Mudcrab" => Ok("mudcrab".into()),
+        "Netch" => Ok("dlc02/netch".into()),
+        "Rabbit" => Ok("ambient/hare".into()),
+        "Riekling" => Ok("dlc02/riekling".into()),
+        "Sabrecat" => Ok("sabrecat".into()),
+        "Seeker" => Ok("dlc02/hmdaedra".into()),
+        "Skeever" => Ok("skeever".into()),
+        "Slaughterfish" => Ok("slaughterfish".into()),
+        "Spider" | "Large Spider" | "Giant Spider" => Ok("frostbitespider".into()),
+        "Spriggan" => Ok("spriggan".into()),
+        "Troll" => Ok("troll".into()),
+        "Vampire Lord" => Ok("vampirelord".into()),
+        "Werewolf" => Ok("werewolfbeast".into()),
+        "Wispmother" => Ok("wisp".into()),
+        "Wisp" => Ok("witchlight".into()),
+        _ => Err(()),
+    }
+}
+
+fn race_map() -> &'static HashMap<String, RaceKey> {
+    static MAP: OnceLock<HashMap<String, RaceKey>> = OnceLock::new();
+    MAP.get_or_init(|| HashMap::from([
         ("Human".into(), RaceKey::Human),
         ("Ash Hopper".into(), RaceKey::AshHopper),
         ("Bear".into(), RaceKey::Bear),
@@ -186,18 +241,31 @@ fn get_race_map() -> HashMap<String, RaceKey> {
         ("Wispmother".into(), RaceKey::Wispmother),
         ("Wisp".into(), RaceKey::Wisp),
         ("Wolf".into(), RaceKey::Wolf),
-    ])
+    ]))
 }
 
+/// All race keys, unsorted (map iteration order). See [`get_race_keys_sorted`] for the
+/// display/CLI ordering (Human first, then case-insensitive alphabetical).
 pub fn get_race_keys_string() -> Vec<String> {
-    get_race_map()
+    race_map()
         .iter()
         .map(|(key, _)| key.clone())
         .collect()
 }
 
+pub fn get_race_keys_sorted() -> Vec<String> {
+    let mut keys = get_race_keys_string();
+    keys.sort_by(|a, b| match (a == "Human", b == "Human") {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        (false, false) => a.to_lowercase().cmp(&b.to_lowercase()),
+    });
+    keys
+}
+
 pub fn get_race_key_bytes(race: &str) -> Option<u8> {
-    get_race_map()
+    race_map()
         .get(race)
         .map(|&key| key as u8)
 }

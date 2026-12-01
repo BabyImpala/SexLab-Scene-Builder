@@ -1,119 +1,118 @@
-use super::color_structs::RADIUS;
-use super::colors::{
-    accent, accent_hover, border, code_bg, faint_bg, hover_fill, hyperlink, input_bg, panel_alt,
-    panel_bg, shell_bg, text_muted, text_strong,
-};
-use egui::style::WidgetVisuals;
-use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, Style, TextStyle, Visuals};
+//! egui Style and Visuals configuration and apply-ing for the theme.
 
-fn widget(bg: Color32, weak_bg: Color32, stroke: Color32, fg: Color32) -> WidgetVisuals {
-    WidgetVisuals {
-        bg_fill: bg,
-        weak_bg_fill: weak_bg,
-        bg_stroke: Stroke::new(1.0, stroke),
-        corner_radius: CornerRadius::same(RADIUS),
-        fg_stroke: Stroke::new(1.0, fg),
-        expansion: 0.0,
-    }
+use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, Style, TextStyle, Visuals};
+use egui::style::WidgetVisuals;
+use crate::app_prefs::constants;
+use super::colors;
+use super::sizing;
+
+// Apply the theme style to the given egui context.
+pub(crate) fn apply_styling(ctx: &egui::Context, dark: bool) {
+    ctx.set_style(style(dark));
 }
 
-pub fn visuals(dark: bool) -> Visuals {
+/// Build the full [`egui::Style`] for the given mode (spacing, interaction, text styles).
+fn style(dark: bool) -> Style {
+    let mut style = Style {
+        visuals: visuals(dark),
+        ..Default::default()
+    };
+
+    style.spacing.item_spacing = egui::vec2(sizing::ITEM_SPACING_X, sizing::ITEM_SPACING_Y);
+    style.spacing.button_padding = egui::vec2(sizing::BUTTON_PAD_X, sizing::BUTTON_PAD_Y);
+    style.spacing.indent = sizing::INDENT;
+    style.spacing.window_margin = egui::Margin::same(sizing::WINDOW_MARGIN);
+    style.spacing.menu_margin = egui::Margin::same(sizing::MENU_MARGIN);
+    style.interaction.selectable_labels = false;
+    style.spacing.scroll.foreground_color = false;
+
+    style.text_styles.insert(
+        TextStyle::Small,
+        FontId::new(sizing::TEXT_SIZE_SMALL, FontFamily::Proportional),
+    );
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::new(sizing::TEXT_SIZE_BODY, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Button,
+        FontId::new(sizing::TEXT_SIZE_BODY, FontFamily::Proportional),
+    );
+    style
+        .text_styles
+        .insert(TextStyle::Heading, FontId::new(sizing::TEXT_SIZE_HEADING, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Monospace,
+        FontId::new(sizing::TEXT_SIZE_MONO, FontFamily::Monospace),
+    );
+
+    style
+}
+
+/// Build the [`egui::Visuals`] for the given mode (fills, strokes, shadows, widget states).
+fn visuals(dark: bool) -> Visuals {
     let mut v = if dark {
         Visuals::dark()
     } else {
         Visuals::light()
     };
 
-    let shell = shell_bg(dark);
-    let panel = panel_bg(dark);
-    let alt = panel_alt(dark);
-    let acc = accent(dark);
-    let acc_h = accent_hover(dark);
-    let fg = text_strong(dark);
-    let muted = text_muted(dark);
-    let bd = border(dark);
-    let hover = hover_fill(dark);
-    let inp = input_bg(dark);
+    let p = colors::palette(dark);
 
     v.dark_mode = dark;
-    v.override_text_color = Some(fg);
-    v.hyperlink_color = hyperlink(dark);
-    v.warn_fg_color = Color32::from_rgb(0xfa, 0xad, 0x14);
-    v.error_fg_color = Color32::from_rgb(0xff, 0x4d, 0x4f);
-    v.window_fill = alt;
-    v.panel_fill = panel;
-    v.extreme_bg_color = shell;
-    v.faint_bg_color = faint_bg(dark);
-    v.code_bg_color = code_bg(dark);
-    v.window_stroke = Stroke::new(1.0, bd);
-    v.window_corner_radius = CornerRadius::same(RADIUS);
-    v.menu_corner_radius = CornerRadius::same(RADIUS);
+    v.override_text_color = Some(p.text_strong);
+    v.hyperlink_color = p.hyperlink;
+    v.warn_fg_color = colors::STATUS_YELLOW;
+    v.error_fg_color = colors::STATUS_RED;
+    v.window_fill = p.panel_alt;
+    v.panel_fill = p.panel_bg;
+    v.extreme_bg_color = p.shell_bg;
+    v.faint_bg_color = p.faint_bg;
+    v.code_bg_color = p.code_bg;
+    v.window_stroke = Stroke::new(1.0_f32, p.border);
+    v.window_corner_radius = CornerRadius::same(sizing::WIDGET_RADIUS);
+    v.menu_corner_radius = CornerRadius::same(sizing::WIDGET_RADIUS);
     v.window_shadow = if dark {
         Shadow {
-            offset: [0, 4],
-            blur: 16,
+            offset: [0, sizing::SHADOW_DARK_OFFSET_Y],
+            blur: constants::SHADOW_DARK_BLUR,
             spread: 0,
-            color: Color32::from_black_alpha(120),
+            color: p.window_shadow,
         }
     } else {
         Shadow {
-            offset: [0, 2],
-            blur: 12,
+            offset: [0, sizing::SHADOW_LIGHT_OFFSET_Y],
+            blur: constants::SHADOW_LIGHT_BLUR,
             spread: 0,
-            color: Color32::from_black_alpha(40),
+            color: p.window_shadow,
         }
     };
     v.popup_shadow = v.window_shadow;
-    v.selection.bg_fill = Color32::from_rgba_unmultiplied(acc.r(), acc.g(), acc.b(), 64);
-    v.selection.stroke = Stroke::new(1.0, acc);
+    v.selection.bg_fill = Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), constants::SELECTION_ALPHA);
+    v.selection.stroke = Stroke::new(1.0_f32, p.accent);
 
-    v.widgets.noninteractive = widget(panel, shell, bd, muted);
-    v.widgets.inactive = widget(inp, panel, bd, fg);
-    v.widgets.hovered = widget(hover, hover, acc_h, fg);
+    v.widgets.noninteractive = widget(p.panel_bg, p.shell_bg, p.border, p.text_muted);
+    v.widgets.inactive = widget(p.input_bg, p.panel_bg, p.border, p.text_strong);
+    v.widgets.hovered = widget(p.hover_fill, p.hover_fill, p.accent_hover, p.text_strong);
     v.widgets.active = widget(
-        Color32::from_rgba_unmultiplied(acc.r(), acc.g(), acc.b(), 48),
-        hover,
-        acc,
-        fg,
+        Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), constants::ACTIVE_WIDGET_ALPHA),
+        p.hover_fill,
+        p.accent,
+        p.text_strong,
     );
-    v.widgets.open = widget(alt, alt, acc, fg);
+    v.widgets.open = widget(p.panel_alt, p.panel_alt, p.accent, p.text_strong);
 
-    v.text_cursor.stroke = Stroke::new(2.0, acc);
+    v.text_cursor.stroke = Stroke::new(sizing::TEXT_CURSOR_STROKE, p.accent);
     v
 }
 
-pub fn style(dark: bool) -> Style {
-    let mut style = Style {
-        visuals: visuals(dark),
-        ..Default::default()
-    };
-
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 4.0);
-    style.spacing.indent = 18.0;
-    style.spacing.window_margin = egui::Margin::same(10);
-    style.spacing.menu_margin = egui::Margin::same(4);
-    style.interaction.selectable_labels = false;
-
-    style.text_styles.insert(
-        TextStyle::Small,
-        FontId::new(10.5, FontFamily::Proportional),
-    );
-    style
-        .text_styles
-        .insert(TextStyle::Body, FontId::new(12.5, FontFamily::Proportional));
-    style.text_styles.insert(
-        TextStyle::Button,
-        FontId::new(12.5, FontFamily::Proportional),
-    );
-    style.text_styles.insert(
-        TextStyle::Heading,
-        FontId::new(15.0, FontFamily::Proportional),
-    );
-    style.text_styles.insert(
-        TextStyle::Monospace,
-        FontId::new(12.5, FontFamily::Monospace),
-    );
-
-    style
+/// Used when constructing egui::Visuals
+fn widget(bg: Color32, weak_bg: Color32, stroke: Color32, fg: Color32) -> WidgetVisuals {
+    WidgetVisuals {
+        bg_fill: bg,
+        weak_bg_fill: weak_bg,
+        bg_stroke: Stroke::new(1.0_f32, stroke),
+        corner_radius: CornerRadius::same(sizing::WIDGET_RADIUS),
+        fg_stroke: Stroke::new(1.0_f32, fg),
+        expansion: 0.0,
+    }
 }

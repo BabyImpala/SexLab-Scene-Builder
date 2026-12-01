@@ -1,16 +1,16 @@
 use crate::project::serialize::EncodeBinary;
 use serde::{Deserialize, Serialize};
 
-// A collection of scenes and various meta data, such as author of the project
+/// A collection of scenes and various meta data, such as author of the project
 pub mod package;
 
-// A directed, tree-like graph connecting stages into one large dynamic animation
+/// A directed, tree-like graph connecting stages into one large dynamic animation
 pub mod scene;
 
-// A set of n actors being animated by a single animation under specified constraints
+/// A set of n actors being animated by a single animation under specified constraints
 pub mod stage;
 
-// A single position representing some actor to animate
+/// A single position representing some actor to animate
 pub mod position;
 
 pub mod position_info;
@@ -22,6 +22,8 @@ pub mod slanim_source;
 pub mod fnis_list;
 
 pub mod behavior_gen;
+
+pub mod tags;
 
 mod serialize;
 
@@ -36,6 +38,15 @@ impl NanoID {
     const PREFIX_HASH_LEN: usize = 4;
     const NANOID_LENGTH: usize = 8;
 
+    fn assert_valid_len(len: usize) {
+        assert!(
+            len == Self::NANOID_LENGTH || len == Self::PREFIX_HASH_LEN,
+            "NanoID length must be either {} or {}",
+            Self::NANOID_LENGTH,
+            Self::PREFIX_HASH_LEN
+        );
+    }
+
     pub fn new_prefix() -> Self {
         Self::new(Self::PREFIX_HASH_LEN)
     }
@@ -45,28 +56,18 @@ impl NanoID {
     }
 
     fn new(len: usize) -> Self {
-        assert!(
-            len == Self::NANOID_LENGTH || len == Self::PREFIX_HASH_LEN,
-            "NanoID length must be either {} or {}",
-            Self::NANOID_LENGTH,
-            Self::PREFIX_HASH_LEN
-        );
+        Self::assert_valid_len(len);
         NanoID(nanoid::nanoid!(len, &Self::NANOID_ALPHABET))
     }
 }
 
 impl EncodeBinary for NanoID {
     fn get_byte_size(&self) -> usize {
-        assert!(
-            self.0.len() == Self::NANOID_LENGTH || self.0.len() == Self::PREFIX_HASH_LEN,
-            "NanoID length must be either {} or {}",
-            Self::NANOID_LENGTH,
-            Self::PREFIX_HASH_LEN
-        );
+        Self::assert_valid_len(self.0.len());
         self.0.len()
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) -> () {
+    fn write_byte(&self, buf: &mut Vec<u8>) {
         buf.extend_from_slice(self.0.as_bytes());
     }
 }

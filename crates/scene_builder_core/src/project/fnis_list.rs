@@ -102,7 +102,7 @@ pub fn lookup_fnis_objects<'a>(
     None
 }
 
-pub fn objects_to_anim_obj(objs: &[String]) -> String {
+pub fn anim_objs_to_csv(objs: &[String]) -> String {
     objs.iter()
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())

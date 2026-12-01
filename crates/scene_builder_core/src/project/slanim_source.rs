@@ -37,8 +37,8 @@ pub fn parse_slanim_source_file(path: &Path) -> Result<Vec<SourceAnim>, String> 
     parse_slanim_source(&text)
 }
 
-/// Convert space-separated AO names to SLSB comma-separated anim_obj.
-pub fn objects_to_anim_obj(objects: &str) -> String {
+/// Convert space-separated AO names to SLSB comma-separated anim_obj CSV.
+pub fn spaced_anim_objs_to_csv(objects: &str) -> String {
     objects
         .split_whitespace()
         .filter(|s| !s.is_empty())
@@ -397,7 +397,7 @@ Animation(
             "AO_BStaff2 AOMBallMNodeR AO_BMCsA"
         );
         assert_eq!(
-            objects_to_anim_obj(stages.get(&3).unwrap()),
+            spaced_anim_objs_to_csv(stages.get(&3).unwrap()),
             "AO_BStaff2,AOMBallMNodeR,AO_BMCsA"
         );
     }

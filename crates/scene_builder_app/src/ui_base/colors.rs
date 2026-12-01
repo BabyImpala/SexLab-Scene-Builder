@@ -1,114 +1,42 @@
-use super::{colors_dark as dark, colors_light as light};
+//! Color tokens and palette access for the theme system.
+
 use egui::Color32;
+pub use super::color_structs::Palette;
 
-pub fn shell_bg(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::shell_bg()
+// Main palette accessor — returns the full [`Palette`] for the given mode.
+pub fn palette(dark: bool) -> Palette {
+    if dark {
+        crate::ui_base::colors_dark::palette()
     } else {
-        light::shell_bg()
+        crate::ui_base::colors_light::palette()
     }
 }
 
-pub fn panel_bg(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::panel_bg()
-    } else {
-        light::panel_bg()
-    }
-}
+// Get a single palette field; Prefer [`palette()`] when you need more than one field.
+#[inline] pub fn accent(dark: bool) -> Color32 { palette(dark).accent }
+#[inline] pub fn shell_bg(dark: bool) -> Color32 { palette(dark).shell_bg }
+#[inline] pub fn panel_bg(dark: bool) -> Color32 { palette(dark).panel_bg }
+#[inline] pub fn text_muted(dark: bool) -> Color32 { palette(dark).text_muted }
+#[inline] pub fn border(dark: bool) -> Color32 { palette(dark).border }
 
-pub fn panel_alt(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::panel_alt()
-    } else {
-        light::panel_alt()
-    }
-}
+// Status colours
+pub const STATUS_GREEN: Color32 = Color32::from_rgb(0x52, 0xc4, 0x1a);
+pub const STATUS_RED: Color32 = Color32::from_rgb(0xff, 0x4d, 0x4f);
+pub const STATUS_YELLOW: Color32 = Color32::from_rgb(0xfa, 0xad, 0x14);
 
-pub fn accent(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::accent()
-    } else {
-        light::accent()
-    }
-}
+// Scene node colours
+pub const GRAPH_NODE_BG: Color32 = Color32::from_rgb(221, 235, 217);
+pub const GRAPH_NODE_TEXT: Color32 = Color32::from_rgb(0, 0, 0);
 
-pub fn accent_hover(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::accent_hover()
-    } else {
-        light::accent_hover()
-    }
-}
+// Graph node state colours
+pub const EXTRA_DARK_GREEN: Color32 = Color32::from_rgb(17, 175, 17);     // Vibrant, medium-dark shade of green
+pub const EXTRA_DARK_PURPLE: Color32 = Color32::from_rgb(70, 55, 150);    // Dark, muted shade of purple
+pub const EXTRA_DEEP_PINK: Color32 = Color32::from_rgb(255, 20, 147);     // Deep pink, magenta
+pub const EXTRA_PURE_RED: Color32 = Color32::from_rgb(255, 0, 0);         // Pure, saturated red
+pub const EXTRA_CYAN_BLUE: Color32 = Color32::from_rgb(0, 191, 255);      // Deep sky blue, or a bright azure/cyan-blue
+pub const FIXED_LEN_PINK: Color32 = Color32::from_rgb(255, 175, 175);     // Pink tint for short fixed-length stages.
+pub const ROOT_BORDER: Color32 = Color32::from_rgb(0, 88, 0);             // Dark green border for root/start nodes.
+pub const END_BORDER: Color32 = Color32::from_rgb(70, 55, 150);           // Purple border for end/sink nodes.
+pub const BTN_DANGER: Color32 = Color32::from_rgb(0xcf, 0x13, 0x22);      // Red for destructive action buttons.
+pub const ERROR_LABEL: Color32 = Color32::from_rgb(200, 60, 60);          // Error label colour in the stage editor header.
 
-pub fn text_strong(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::text_strong()
-    } else {
-        light::text_strong()
-    }
-}
-
-pub fn text_muted(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::text_muted()
-    } else {
-        light::text_muted()
-    }
-}
-
-pub fn border(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::border()
-    } else {
-        light::border()
-    }
-}
-
-pub fn border_strong(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::border_strong()
-    } else {
-        light::border_strong()
-    }
-}
-
-pub fn hover_fill(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::hover_fill()
-    } else {
-        light::hover_fill()
-    }
-}
-
-pub fn input_bg(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::input_bg()
-    } else {
-        light::input_bg()
-    }
-}
-
-pub fn hyperlink(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::hyperlink()
-    } else {
-        light::hyperlink()
-    }
-}
-
-pub fn faint_bg(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::faint_bg()
-    } else {
-        light::faint_bg()
-    }
-}
-
-pub fn code_bg(is_dark: bool) -> Color32 {
-    if is_dark {
-        dark::code_bg()
-    } else {
-        light::code_bg()
-    }
-}

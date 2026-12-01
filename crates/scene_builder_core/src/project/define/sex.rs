@@ -8,12 +8,32 @@ pub struct Sex {
     pub futa: bool,
 }
 
+impl Sex {
+    /// Male-only sex (the `Default`).
+    pub fn male() -> Self {
+        Self {
+            male: true,
+            female: false,
+            futa: false,
+        }
+    }
+
+    /// Female-only sex.
+    pub fn female() -> Self {
+        Self {
+            male: false,
+            female: true,
+            futa: false,
+        }
+    }
+}
+
 impl EncodeBinary for Sex {
     fn get_byte_size(&self) -> usize {
         size_of::<u8>()
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) -> () {
+    fn write_byte(&self, buf: &mut Vec<u8>) {
         if !self.male && !self.female && !self.futa {
             panic!("Empty Sex definition");
         }

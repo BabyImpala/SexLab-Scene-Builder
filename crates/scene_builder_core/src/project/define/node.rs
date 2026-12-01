@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::project::{serialize::EncodeBinary, NanoID};
 
+// Default spawn position for new nodes; matches the app's DEFAULT_NODE_ORIGIN_X/Y.
+const DEFAULT_X: f32 = 40.0;
+const DEFAULT_Y: f32 = 40.0;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Node {
@@ -14,18 +17,18 @@ impl Default for Node {
     fn default() -> Self {
         Self {
             dest: Default::default(),
-            x: 40.0,
-            y: 40.0,
+            x: DEFAULT_X,
+            y: DEFAULT_Y,
         }
     }
 }
 
 impl EncodeBinary for Node {
     fn get_byte_size(&self) -> usize {
-      self.dest.get_byte_size()
+        self.dest.get_byte_size()
     }
 
     fn write_byte(&self, buf: &mut Vec<u8>) {
-      self.dest.write_byte(buf);
+        self.dest.write_byte(buf);
     }
 }

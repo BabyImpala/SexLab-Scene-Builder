@@ -25,8 +25,8 @@ impl EncodeBinary for FurnitureData {
     self.offset.get_byte_size()
   }
 
-  fn write_byte(&self, buf: &mut Vec<u8>) -> () {
-    let furni_bytes = crate::furniture::as_furnitre(&self.furni_types);
+  fn write_byte(&self, buf: &mut Vec<u8>) {
+    let furni_bytes = crate::furniture::as_furniture(&self.furni_types);
     buf.extend_from_slice(&furni_bytes.bits().to_be_bytes());
     self.allow_bed.write_byte(buf);
     self.offset.write_byte(buf);

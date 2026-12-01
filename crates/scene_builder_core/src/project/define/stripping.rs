@@ -18,7 +18,7 @@ impl EncodeBinary for Stripping {
         size_of::<u8>()
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) -> () {
+    fn write_byte(&self, buf: &mut Vec<u8>) {
         if self.default {
             buf.push(1 << 7);
         } else if self.everything {

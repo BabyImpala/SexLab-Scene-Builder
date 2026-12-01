@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::serialize::{deserialize_vec_or_string, EncodeBinary};
 use crate::project::{
-    define::{Offset, Sex, Stripping},
+    define::{InterType, Offset, Sex, Stripping},
     position_info::PositionInfo,
 };
 
@@ -10,6 +10,8 @@ use crate::project::{
 pub struct Position {
     #[serde(deserialize_with = "deserialize_vec_or_string")]
     pub event: Vec<String>,
+    #[serde(default)]
+    pub event_name: String,
     pub anim_obj: String,
     pub offset: Offset,
     pub strip_data: Stripping,
@@ -43,6 +45,7 @@ impl Position {
     pub fn new(reference: Option<&Position>) -> Self {
         Self {
             event: Default::default(),
+            event_name: reference.map_or_else(String::new, |pos| pos.event_name.clone()),
             offset: reference.map_or_else(|| Offset::default(), |pos| pos.offset.clone()),
             anim_obj: reference.map_or_else(|| String::new(), |pos| pos.anim_obj.clone()),
             strip_data: reference.map_or_else(|| Stripping::default(), |p| p.strip_data.clone()),
@@ -59,6 +62,47 @@ impl Position {
             extra: Default::default(),
             scale: 1.0,
         }
+    }
+
+    /// All position (inter) tags on this position.
+    pub fn inter_tags(&self) -> Vec<InterType> {
+        self.tags.iter().filter_map(|t| InterType::parse(t)).collect()
+    }
+    pub fn has_inter_tag(&self, tag: InterType) -> bool {
+        self.tags.iter().any(|t| t == tag.as_str())
+    }
+    pub fn add_inter_tag(&mut self, tag: InterType) {
+        if !self.has_inter_tag(tag) {
+            self.tags.push(tag.as_str().to_string());
+        }
+    }
+    pub fn remove_inter_tag(&mut self, tag: InterType) {
+        self.tags.retain(|t| t != tag.as_str());
+    }
+
+    /// All non-reserved (custom) tags on this position.
+    pub fn custom_tags(&self) -> Vec<String> {
+        self.tags
+            .iter()
+            .filter(|t| InterType::parse(t).is_none())
+            .cloned()
+            .collect()
+    }
+    pub fn has_custom_tag(&self, tag: &str) -> bool {
+        self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+    }
+    /// Add a custom tag; reserved position-tag names are rejected (no-op).
+    pub fn add_custom_tag(&mut self, tag: &str) {
+        let trimmed = tag.trim();
+        if trimmed.is_empty() || InterType::parse(trimmed).is_some() {
+            return;
+        }
+        if !self.has_custom_tag(trimmed) {
+            self.tags.push(trimmed.to_string());
+        }
+    }
+    pub fn remove_custom_tag(&mut self, tag: &str) {
+        self.tags.retain(|t| !t.eq_ignore_ascii_case(tag));
     }
 
     pub fn import_offset(&mut self, yaml_obj: &serde_yaml::Mapping) -> Result<(), String> {
@@ -117,7 +161,7 @@ impl EncodeBinary for Position {
             + self.tags.get_byte_size()
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) -> () {
+    fn write_byte(&self, buf: &mut Vec<u8>) {
         // Only save initial event, all others are called by Havok
         assert!(!self.event.is_empty(), "Event list should not be empty");
         self.event.first().unwrap().write_byte(buf);

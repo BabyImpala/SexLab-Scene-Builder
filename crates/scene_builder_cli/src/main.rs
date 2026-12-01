@@ -1,7 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-
+use log::Log;
 use clap::{Parser, Subcommand};
+
 use scene_builder_core::project::behavior_gen;
 use scene_builder_core::project::package::Package;
 
@@ -22,7 +23,7 @@ enum Commands {
     Convert {
         #[arg(short = 'i', long = "in")]
         in_path: PathBuf,
-        #[arg(short = 'd', long = "out")]
+        #[arg(short = 'o', long = "out")]
         out_dir: PathBuf,
     },
     /// Build/compile an SLSB project
@@ -37,7 +38,7 @@ enum Commands {
     },
     /// Export classic SLAL JSON from an SLSB project (refuses branching scenes)
     #[command(name = "export-slal")]
-    ExportSlal {
+    ExportSLAL {
         #[arg(short = 'i', long = "in")]
         in_path: PathBuf,
         #[arg(short = 'o', long = "out")]
@@ -52,13 +53,19 @@ enum Commands {
     },
 }
 
-fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
-    if !in_path.exists() || !in_path.is_file() || in_path.extension().unwrap() != "json" {
-        return Err("input slal file is invalid".to_string());
+/// Check that `in_path` is an existing `.json` file and `out_dir` an existing directory.
+fn validate_io(in_path: &Path, out_dir: &Path, what: &str) -> Result<(), String> {
+    if !in_path.is_file() || in_path.extension().unwrap_or_default() != "json" {
+        return Err(format!("{what} is invalid"));
     }
-    if !out_dir.exists() || !out_dir.is_dir() {
+    if !out_dir.is_dir() {
         return Err("output dir is invalid".to_string());
     }
+    Ok(())
+}
+
+fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
+    validate_io(&in_path, &out_dir, "input slal file")?;
 
     let mut out_path = out_dir;
     out_path.push(in_path.file_stem().unwrap());
@@ -74,12 +81,7 @@ fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
 }
 
 fn build(in_path: PathBuf, out_dir: PathBuf, with_slal: bool) -> Result<(), String> {
-    if !in_path.exists() || !in_path.is_file() || in_path.extension().unwrap() != "json" {
-        return Err("input project file is invalid".to_string());
-    }
-    if !out_dir.exists() || !out_dir.is_dir() {
-        return Err("output dir is invalid".to_string());
-    }
+    validate_io(&in_path, &out_dir, "input project file")?;
 
     let file = std::fs::File::open(&in_path).map_err(|e| e.to_string())?;
     let project = Package::from_file(file)?;
@@ -91,12 +93,7 @@ fn build(in_path: PathBuf, out_dir: PathBuf, with_slal: bool) -> Result<(), Stri
 }
 
 fn export_slal(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
-    if !in_path.exists() || !in_path.is_file() || in_path.extension().unwrap() != "json" {
-        return Err("input project file is invalid".to_string());
-    }
-    if !out_dir.exists() || !out_dir.is_dir() {
-        return Err("output dir is invalid".to_string());
-    }
+    validate_io(&in_path, &out_dir, "input project file")?;
 
     let file = std::fs::File::open(&in_path).map_err(|e| e.to_string())?;
     let project = Package::from_file(file)?;
@@ -104,7 +101,7 @@ fn export_slal(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
 }
 
 fn generate_behaviors(in_path: PathBuf) -> Result<(), String> {
-    if !in_path.exists() || !in_path.is_dir() {
+    if !in_path.is_dir() {
         return Err("input dir is invalid".to_string());
     }
     let paths = behavior_gen::generate_behaviors_under(&in_path).map_err(|e| e.to_string())?;
@@ -115,7 +112,31 @@ fn generate_behaviors(in_path: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+/// Print library `log` records to stdout so CLI users see similar progress output.
+struct StdoutLogger;
+
+impl Log for StdoutLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            println!("{}", record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+fn init_logging() {
+    static LOGGER: StdoutLogger = StdoutLogger;
+    let _ = log::set_logger(&LOGGER);
+    log::set_max_level(log::LevelFilter::Info);
+}
+
 fn main() -> ExitCode {
+    init_logging();
     let cli = Cli::parse();
     let result = match cli.command {
         Commands::Convert { in_path, out_dir } => convert(in_path, out_dir),
@@ -124,7 +145,7 @@ fn main() -> ExitCode {
             out_dir,
             slal,
         } => build(in_path, out_dir, slal),
-        Commands::ExportSlal { in_path, out_dir } => export_slal(in_path, out_dir),
+        Commands::ExportSLAL { in_path, out_dir } => export_slal(in_path, out_dir),
         Commands::GenerateBehaviors { in_path } => generate_behaviors(in_path),
     };
 

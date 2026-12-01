@@ -1,40 +1,52 @@
 # scene_builder_app
 
-Native egui + eframe UI for SexLab Scene Builder. This is the primary desktop app.
+Primary desktop app for SexLab Scene Builder — a native egui + eframe UI.
 
 ## Run
 
-From the repository root:
-
 ```bash
-cargo run -p scene_builder_app
+cargo run -p scene_builder_app                 # debug
+cargo build -p scene_builder_app --release     # release
 ```
 
-Release build:
+## Main window layout
 
-```bash
-cargo build -p scene_builder_app --release
-```
+| Area | Contents |
+|------|----------|
+| Left sidebar | Pack metadata (name, author, version) and the scene list |
+| Center | Graph canvas with the current scene's header (name, Add Stage, Save Changes) |
+| Right sidebar | Scene tags, furniture settings (type, Allow Bed, Private) |
+| Bottom panel | Scene positions — add/remove a position across all stages, pick its race |
 
-## Features
+## Graph canvas
 
-| Area | Status |
-|------|--------|
-| Menu bar (File / Tools / View / Help) | Implemented |
-| Import SLAL pack (folder) | Locates JSON, walks FNIS_*_List.txt + sources*.txt for AnimObjects |
-| Package load / save / dirty title | Implemented |
-| Background export with progress | Implemented |
-| Pack metadata + scene list | Implemented |
-| Scene tags + furniture flags | Implemented |
-| Stage editor (tags / positions tabs / Extra / validation) | Master parity (SFW/NSFW presets, Basic/Sequence, SLAL flags) |
-| Graph canvas (pan / zoom / select / drag) | Left-drag empty pans; drag card moves; zoom-to-cursor |
-| Graph edge connect + orth routing | Implemented (L/Z bends, wrap vertices, arrowheads) |
-| Graph toolbox (undo/redo, center/fit/arrange, lock, zoom) | Implemented |
-| Soft grid | Major lines + dots, low contrast |
-| Stage editor | Blocking in-app modal (dims/blocks main UI) |
-| Auto-arrange stacked / zeroed imports | Implemented (`graph_layout`) |
-| Theme (charcoal / mint / antd accents) | Matched to former React `theme.js` / `App.css` |
-| Asset library | Not in core `Package` on this branch |
+Left-drag empty space to pan, drag a card to move it, zoom to cursor. Node cards are wired with
+orthogonal (L/Z bend) edges with wrap vertices and arrowheads. The toolbox offers undo/redo,
+center / fit / arrange (imports arrive auto-arranged, stacked or zeroed), node lock and zoom
+controls over a soft major-lines-plus-dots grid.
+
+## Stage editor
+
+A blocking in-app modal (the main UI is dimmed while it is open) with tabs for stage tags and
+position offsets, an Extra tab, and validation feedback. Supports SFW/NSFW presets, Basic and
+Sequence stage types, and SLAL flags.
+
+## Menus and shortcuts
+
+| Action | Shortcut |
+|--------|----------|
+| New / Open | `Ctrl+N` / `Ctrl+O` |
+| Save / Save As | `Ctrl+S` / `Ctrl+Shift+S` |
+| Export Both (SLSB + SLAL) | `Ctrl+B` |
+
+The **File** menu also imports SLAL packs and offset files; **Tools** enriches a project from
+FNIS or SLAnim sources; **View** toggles panels, switches the theme (dark / light / system) and
+resets saved preferences; **Help** links the wiki, Discord and donation pages.
+
+## Logging
+
+Logs always go to `scene_builder.log` in the app's local data folder (`SexLabSceneBuilder`).
+Pass `--console` (or `-c`) on Windows to attach a console window as well.
 
 ## Linux notes
 

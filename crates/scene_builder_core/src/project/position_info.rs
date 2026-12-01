@@ -25,7 +25,7 @@ impl EncodeBinary for PositionInfo {
         size_of::<f32>() // scale
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) -> () {
+    fn write_byte(&self, buf: &mut Vec<u8>) {
         buf.push(get_race_key_bytes(&self.race).unwrap());
         self.sex.write_byte(buf);
         self.scale.write_byte(buf);

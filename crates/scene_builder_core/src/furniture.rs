@@ -11,13 +11,6 @@ macro_rules! bitflags_with_strings {
         }
 
         impl $name {
-            // pub fn to_str(self) -> Option<&'static str> {
-            //     match self {
-            //         $(Self::$variant => Some(stringify!($variant)),)*
-            //         _ => None,
-            //     }
-            // }
-
             pub fn from_str(s: &str) -> Option<Self> {
                 let mapping: HashMap<&str, Self> = [
                     $( (stringify!($variant), Self::$variant) ),*
@@ -51,16 +44,16 @@ bitflags_with_strings! {
         Table = 1 << 12,
         TableCounter = 1 << 13,
 
-        Chair = 1 << 14,			// No arm, high back
-        ChairCommon = 1 << 15,	// Common chair
-        ChairWood = 1 << 16,		// Wooden Chair
-        ChairBar = 1 << 17,		// Bar stool
-        ChairNoble = 1 << 18,		// Noble Chair
-        ChairMisc = 1 << 19,		// Unspecified
+        Chair = 1 << 14,          // No arm, high back
+        ChairCommon = 1 << 15,    // Common chair
+        ChairWood = 1 << 16,      // Wooden Chair
+        ChairBar = 1 << 17,       // Bar stool
+        ChairNoble = 1 << 18,     // Noble Chair
+        ChairMisc = 1 << 19,      // Unspecified
 
-        Bench = 1 << 20,			// With back
-        BenchNoble = 1 << 21,		// Noble Bench (no back, with arm)
-        BenchMisc = 1 << 20,		// No specification on back or arm
+        Bench = 1 << 20,          // With back
+        BenchNoble = 1 << 21,     // Noble Bench (no back, with arm)
+        BenchMisc = 1 << 20,      // No specification on back or arm
 
         Throne = 1 << 22,
         ThroneRiften = 1 << 23,
@@ -73,7 +66,7 @@ bitflags_with_strings! {
     }
 }
 
-pub fn as_furnitre(list: &Vec<String>) -> Furniture {
+pub fn as_furniture(list: &[String]) -> Furniture {
     list.iter().fold(Furniture::None, |acc, s| {
         acc | Furniture::from_str(s).unwrap_or(Furniture::None)
     })
