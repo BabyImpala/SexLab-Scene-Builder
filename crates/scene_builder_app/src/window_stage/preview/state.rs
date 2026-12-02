@@ -46,8 +46,6 @@ pub(crate) struct PreviewState {
     pub fit: Option<(usize, Fit)>,
     /// Skeleton picked by the user; the main window moves it into the prefs.
     pub chosen_skeleton: Option<PathBuf>,
-    /// The user closed the window.
-    pub closed: bool,
     pub(super) seen_snapshot: u64,
     pub(super) seen_index: u64,
 }
@@ -65,7 +63,6 @@ impl PreviewState {
             cam: Camera::default(),
             fit: None,
             chosen_skeleton: None,
-            closed: false,
             // Force a first sync.
             seen_snapshot: u64::MAX,
             seen_index: u64::MAX,
@@ -86,9 +83,11 @@ impl PreviewState {
     }
 }
 
-/// Everything the preview callback and its background threads share.
+/// Everything the preview panel and its background threads share.
 #[derive(Clone)]
-pub(super) struct Shared {
+pub(crate) struct Shared {
+    /// The stage editor window that hosts the preview (woken by background threads).
+    pub(super) viewport: egui::ViewportId,
     pub(super) index: HkxIndex,
     pub(super) snapshot: Arc<Mutex<StageSnapshot>>,
     pub(super) state: Arc<Mutex<PreviewState>>,

@@ -305,12 +305,11 @@ impl SceneBuilderApp {
                         }
                     }
                     // Remember where this file lives (and its siblings, usually the other actors)
-                    // so the preview can find them by name, then show the stage.
+                    // so the preview can find them by name.
                     self.hkx_index.add_file(&path);
                     if let Some(dir) = path.parent() {
-                        self.hkx_index.add_dir(dir, false, crate::window_preview::viewport_id::repaint_hook(ctx));
+                        self.hkx_index.add_dir(dir, false, crate::window_stage::preview::viewport_id::repaint_hook(ctx, self.stage_editor_viewport_id.unwrap_or(egui::ViewportId::ROOT)));
                     }
-                    self.open_hkx_preview(ctx, tab, event_idx);
                 }
                 DialogResult::Cancelled => {}
             }

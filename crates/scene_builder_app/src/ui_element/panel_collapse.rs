@@ -5,6 +5,7 @@
 //! - [`bottom_rail()`] — slim strip shown in place of a collapsed bottom panel
 //! - [`right_rail()`] — slim vertical strip shown in place of a collapsed right panel
 //! - [`left_rail()`] — slim vertical strip shown in place of a collapsed left panel
+//! - [`chevron_button()`] — small square prev/next style button
 
 use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use crate::ui_base::{colors, sizing};
@@ -135,4 +136,17 @@ fn side_rail(ui: &mut egui::Ui, title: &str, chevron: Chevron) -> bool {
         );
     }
     resp.clicked()
+}
+
+/// Small square button with a vector chevron (prev / next). Greys out inside a disabled `Ui`.
+pub fn chevron_button(ui: &mut egui::Ui, dir: Chevron) -> egui::Response {
+    let side = ui.spacing().interact_size.y;
+    let sense = if ui.is_enabled() { Sense::click() } else { Sense::hover() };
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), sense);
+    if ui.is_rect_visible(rect) {
+        let v = ui.style().interact(&resp);
+        ui.painter().rect(rect, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+        paint_chevron(ui.painter(), rect.center(), dir, v.fg_stroke.color);
+    }
+    resp
 }

@@ -4,7 +4,7 @@
 use egui::{Align2, Color32, FontId, Painter, Sense, Stroke, Ui, Vec2};
 use scene_builder_core::hkx_preview::{pose::Skeleton, sample};
 
-use crate::window_preview::state::{Actor, ActorState, PreviewState, SkelPhase};
+use crate::window_stage::preview::state::{Actor, ActorState, PreviewState, SkelPhase};
 
 use super::camera::{Camera, Projection, V3};
 use super::fit::Fit;

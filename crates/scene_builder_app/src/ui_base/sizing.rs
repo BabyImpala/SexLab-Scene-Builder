@@ -35,12 +35,6 @@ impl SizeRange {
     }
 }
 
-/// Default size/position for the stage editor window.
-pub struct StageEditorWindowMetrics {
-    pub default_size: Vec2,
-    pub min_size: Vec2,
-}
-
 // ─── Resizable Panel Modules ──────────────────────────────────────
 
 /// Left sidebar (scene list). Collapses to a rail instead of getting narrower than `MIN_FLOOR`.
@@ -83,8 +77,9 @@ mod stage_editor_window {
     // full-width Stage Tags, Positions card, SLAL header); 650 leaves a little headroom. Expanding SLAL Compatibility (or many tags) uses the body scrollbar.
     pub const DEFAULT_W: f32 = 800.0;
     pub const DEFAULT_H: f32 = 650.0;
-    pub const MIN_W: f32 = DEFAULT_W;
-    pub const MIN_H: f32 = DEFAULT_H;
+    // The HKX preview docks to the right of the form: a slim rail when collapsed (default),
+    // `PREVIEW_W` wide when expanded. The form itself always keeps `DEFAULT_W`.
+    pub const PREVIEW_W: f32 = 420.0;
 }
 
 // ─── Main Window Sizing ───────────────────────────────────────────
@@ -97,7 +92,7 @@ pub const CANVAS_MIN_W: f32 = 420.0;                          // Narrowest centr
 pub const PANEL_LAYOUT_SLACK: f32 = 40.0;                     // Frames / margins / strokes around the panels, counted when checking whether they fit.
 pub const COLLAPSE_DRAG_FLOOR: f32 = 100.0;                   // Lowest width egui lets a side panel be dragged to (below its min, so the drag can trigger a collapse).
 pub const COLLAPSE_SNAP_SLACK: f32 = 8.0;                     // How far under its minimum width a panel may be dragged before it collapses.
-pub const AUTO_COLLAPSE_BOTTOM_H: f32 = 650.0;               // Window shorter than this auto-collapses the bottom panel.
+pub const AUTO_COLLAPSE_BOTTOM_H: f32 = 650.0;                // Window shorter than this auto-collapses the bottom panel.
 
 // ─── Style & Margins ──────────────────────────────────────────────
 pub const PANEL_MARGIN: i8 = 10;                              // Inner margin for side panels (left, right, bottom).
@@ -262,7 +257,7 @@ pub const POS_DELETE_X_HALF: f32 = 3.5;                       // Cross arm half-
 pub const POS_HOVER_ANIM_SECS: f32 = 0.12;                    // Card hover fade.
 
 // ─── Furniture Panel (Right Sidebar) ───────────────────────────────
-pub const FURN_GROUP_HEADING_FONT_SIZE: f32 = 13.0;          // Furniture dropdown group heading font size.
+pub const FURN_GROUP_HEADING_FONT_SIZE: f32 = 13.0;           // Furniture dropdown group heading font size.
 pub const SLIDER_RAIL_H: f32 = 2.0;                           // Slider rail thickness (thin line).
 pub const SLIDER_RAIL_FADE: f32 = 0.35;                       // Rail colour = text colour * this (faded out line).
 pub const SLIDER_HANDLE_ASPECT: f32 = 0.45;                   // Slider handle width/height (<1 = vertical rectangle).
@@ -307,13 +302,12 @@ pub const POS_TAB_INACTIVE_DROP: f32 = 3.0;                   // How much lower 
 pub const POS_TAB_CONTENT_RADIUS: f32 = 6.0;                  // Position tab content corner radius.
 pub const POS_TAB_CONTENT_MARGIN: i8 = 8;                     // Position tab content inner margin.
 
+pub const SE_STAGE_SWITCHER_W: f32 = 180.0;                   // Stage switcher dropdown width (stage editor header).
 pub const FORM_ROW_GAP: f32 = 6.0;                            // Position form: vertical gap between stacked rows (one rhythm everywhere).
 pub const FORM_CARD_GAP: f32 = 10.0;                          // Position form: total vertical gap between stacked cards.
 pub const SOS_VALUE_BOX_W: f32 = 44.0;                        // Position form: width reserved for the SOS angle number box (single digit).
-pub const COL_PAIR_GAP: f32 = 28.0;                          // Gap between the left/right halves of a two-column row (Nav Text | Fixed Length, Animation Type | Add Cum, ...).
+pub const COL_PAIR_GAP: f32 = 28.0;                           // Gap between the left/right halves of a two-column row (Nav Text | Fixed Length, Animation Type | Add Cum, ...).
 pub const FORM_SECTION_SPACING: f32 = 4.0;                    // Generic small spacing before a labelled section.
-pub const FORM_HKX_WIDTH_RESERVE: f32 = 170.0;                // HKX filename field width reserve.
-pub const FORM_SEQ_HKX_WIDTH_RESERVE: f32 = 210.0;            // Sequence event HKX field width reserve.
 pub const FORM_LEFT_COL_FRAC: f32 = 0.54;                     // Position form: left column share (Event/HKX/Anim Object/Stripping/Offset).
 pub const FORM_LABEL_W: f32 = 100.0;                          // Position form: inline label column width.
 pub const FORM_3COL_MIN_W: f32 = 90.0;                        // 3-column minimum column width.
@@ -393,12 +387,24 @@ pub fn top_bar_rects(full: egui::Rect, row_h: f32, row_gap: f32) -> TopBarRects 
     }
 }
 
-pub fn stage_editor_window_metrics() -> StageEditorWindowMetrics {
+/// Gap between the stage editor's side panel and the window edges (matches the form's margin).
+pub const STAGE_EDITOR_PANEL_GAP: f32 = 8.0;
+
+/// Width of the expanded HKX preview panel (gap included).
+pub fn stage_editor_preview_w() -> f32 {
+    stage_editor_window::PREVIEW_W + STAGE_EDITOR_PANEL_GAP
+}
+
+/// Width of the collapsed HKX preview rail (gap included).
+pub fn stage_editor_rail_w() -> f32 {
+    RAIL_THICKNESS + STAGE_EDITOR_PANEL_GAP
+}
+
+/// Fixed stage editor window size: the form plus the HKX preview rail or panel.
+pub fn stage_editor_window_size(preview_open: bool) -> Vec2 {
     use stage_editor_window::*;
-    StageEditorWindowMetrics {
-        default_size: Vec2::new(DEFAULT_W, DEFAULT_H),
-        min_size: Vec2::new(MIN_W, MIN_H),
-    }
+    let side = if preview_open { stage_editor_preview_w() } else { stage_editor_rail_w() };
+    Vec2::new(DEFAULT_W + side, DEFAULT_H)
 }
 
 /// Pin `ui` to exactly its currently-available region so content inside it can never expand

@@ -51,22 +51,18 @@ pub(crate) fn render_position_form(
                     } else {
                         format!("{}.hkx", pos.event[0])
                     };
-                    ui.add_enabled(
-                        false,
-                        egui::TextEdit::singleline(&mut shown)
-                            .hint_text(widgets::hint_text(ui, "(no file chosen)"))
-                            .desired_width((ui.available_width() - sizing::FORM_HKX_WIDTH_RESERVE).max(40.0)),
-                    );
-                    if ui.button("Choose\u{2026}").clicked() {
-                        pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: 0 });
-                    }
-                    if ui
-                        .add_enabled(!pos.event[0].is_empty(), egui::Button::new("Preview"))
-                        .on_hover_text("Play this animation on the human skeleton, together with the other actors of this stage.")
-                        .clicked()
-                    {
-                        pick_request = Some(StageEditorAction::PreviewHkx { tab, event_idx: 0 });
-                    }
+                    // Button pinned to the right edge; the filename field takes the rest.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Choose\u{2026}").clicked() {
+                            pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: 0 });
+                        }
+                        ui.add_enabled(
+                            false,
+                            egui::TextEdit::singleline(&mut shown)
+                                .hint_text(widgets::hint_text(ui, "(no file chosen)"))
+                                .desired_width(ui.available_width()),
+                        );
+                    });
                 });
 
                 if !*basic_anim {
@@ -79,24 +75,20 @@ pub(crate) fn render_position_form(
                             } else {
                                 format!("{}.hkx", pos.event[i])
                             };
-                            ui.add_enabled(
-                                false,
-                                egui::TextEdit::singleline(&mut shown)
-                                    .hint_text(widgets::hint_text(ui, "(no file chosen)"))
-                                    .desired_width((ui.available_width() - sizing::FORM_SEQ_HKX_WIDTH_RESERVE).max(40.0)),
-                            );
-                            if ui.button("Choose\u{2026}").clicked() {
-                                pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
-                            }
-                            if ui
-                                .add_enabled(!pos.event[i].is_empty(), egui::Button::new("Preview"))
-                                .clicked()
-                            {
-                                pick_request = Some(StageEditorAction::PreviewHkx { tab, event_idx: i });
-                            }
-                            if ui.small_button("\u{2715}").clicked() {
-                                remove_at = Some(i);
-                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("\u{2715}").clicked() {
+                                    remove_at = Some(i);
+                                }
+                                if ui.button("Choose\u{2026}").clicked() {
+                                    pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
+                                }
+                                ui.add_enabled(
+                                    false,
+                                    egui::TextEdit::singleline(&mut shown)
+                                        .hint_text(widgets::hint_text(ui, "(no file chosen)"))
+                                        .desired_width(ui.available_width()),
+                                );
+                            });
                         });
                     }
                     if let Some(i) = remove_at {

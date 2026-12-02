@@ -4,7 +4,6 @@ use egui::Context;
 
 use super::loader::start_skeleton_load;
 use super::state::Shared;
-use super::viewport_id::preview_id;
 
 pub(super) fn spawn_skeleton_dialog(sh: Shared, ctx: Context) {
     std::thread::spawn(move || {
@@ -19,6 +18,6 @@ pub(super) fn spawn_skeleton_dialog(sh: Shared, ctx: Context) {
         st.chosen_skeleton = Some(path.clone());
         start_skeleton_load(&sh, &ctx, path, &mut st);
         drop(st);
-        ctx.request_repaint_of(preview_id());
+        ctx.request_repaint_of(sh.viewport);
     });
 }

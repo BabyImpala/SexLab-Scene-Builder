@@ -22,8 +22,8 @@ use crate::ui_base::sizing;
 use crate::window_graph::graph_structs::GraphView;
 use crate::window_stage::editor_states::StageEditorState;
 use crate::window_stage::viewport::StageEditorBridge;
-use crate::window_preview::snapshot::StageSnapshot;
-use crate::window_preview::state::HkxPreview;
+use crate::window_stage::preview::snapshot::StageSnapshot;
+use crate::window_stage::preview::state::HkxPreview;
 use scene_builder_core::hkx_preview::index::HkxIndex;
 
 pub(crate) enum DialogResult {

@@ -12,6 +12,8 @@ pub enum StageEditorAction {
     Cancel,
     PickHkx { tab: usize, event_idx: usize },
     PreviewHkx { tab: usize, event_idx: usize },
+    /// Edit another stage of the scene in this window (`index` into [`StageEditorState::stage_list`]).
+    SwitchStage { index: usize },
 }
 
 
@@ -29,6 +31,7 @@ pub struct StageEditorState {
     pub custom_pos_tags_changed: bool,
     pub position_tag_states: Vec<TagCardState>,  // Per-position tag card UI state.
     pub is_branching: bool,
+    pub stage_list: Vec<(NanoID, String)>,       // Every stage of the scene (id, name), for the stage switcher.
     initial_name: String,                        // Name when the editor opened (fallback when nav text is cleared).
     undo_stack: Vec<Stage>,                      // Local undo/redo for this stage editor session
     redo_stack: Vec<Stage>,
@@ -60,6 +63,7 @@ impl StageEditorState {
         positions_info: Vec<PositionInfo>,
         scene_tags: Vec<String>,
         is_branching: bool,
+        stage_list: Vec<(NanoID, String)>,
     ) -> Self {
         let n = stage.positions.len().max(positions_info.len()).max(1);
         let mut infos = positions_info;
@@ -98,6 +102,7 @@ impl StageEditorState {
             custom_pos_tags_changed: false,
             position_tag_states: vec![TagCardState::default(); n],
             is_branching,
+            stage_list,
             initial_name,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),

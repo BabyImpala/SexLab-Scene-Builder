@@ -3,6 +3,7 @@ use egui::{Color32, RichText, TextEdit};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use crate::ui_element::panel_collapse::{chevron_button, Chevron};
 use crate::ui_element::widgets;
 
 use super::editor_states::{StageEditorAction, StageEditorState};
@@ -15,7 +16,9 @@ const SLAL_SOUNDS: &[&str] = &["", "Squishing", "Sucking", "SexMix", "none", "No
 /// if either button was clicked this frame, `None` otherwise.
 pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> StageEditorAction {
     let mut action = StageEditorAction::None;
+    let mut switch_to = None;
     ui.horizontal(|ui| {
+        let row = ui.available_rect_before_wrap();
         if ui
             .add_enabled(state.can_undo(), egui::Button::new("\u{27f2} Undo"))
             .clicked()
@@ -28,6 +31,19 @@ pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> Sta
         {
             state.redo();
         }
+        // Stage switcher centered in the row, independent of the left / right button widths.
+        let side = ui.spacing().interact_size.y;
+        let w = sizing::SE_STAGE_SWITCHER_W + 2.0 * (side + ui.spacing().item_spacing.x);
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(row.center().x - w / 2.0, row.top()),
+            egui::vec2(w, side),
+        );
+        switch_to = ui
+            .scope_builder(
+                egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                |ui| stage_switcher(ui, state),
+            )
+            .inner;
         // right_to_left: first added = rightmost, so this reads "Save  Close".
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Close").clicked() {
@@ -42,11 +58,49 @@ pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> Sta
             }
         });
     });
+    if let Some(index) = switch_to {
+        action = StageEditorAction::SwitchStage { index };
+    }
     if let Some(err) = &state.error {
         ui.add_space(sizing::SE_BEFORE_ERROR);
         ui.colored_label(colors::ERROR_LABEL, err);
     }
     action
+}
+
+/// Previous / next buttons around a dropdown to edit another stage of the scene in this window.
+/// Disabled while the draft has unsaved changes (save or discard first). Returns the picked index.
+fn stage_switcher(ui: &mut egui::Ui, state: &StageEditorState) -> Option<usize> {
+    const DIRTY_TIP: &str = "Save or close (discard) your changes before switching stages";
+    let n = state.stage_list.len();
+    let label = |i: usize, name: &str| format!("{}. {}", i + 1, if name.is_empty() { "(unnamed)" } else { name });
+    let current = state.stage_list.iter().position(|(id, _)| *id == state.draft.id);
+    let shown = label(current.unwrap_or(0), &state.draft.name);
+    let dirty = state.can_undo();
+    let tip = |r: egui::Response| if dirty { r.on_disabled_hover_text(DIRTY_TIP) } else { r };
+    let mut picked = None;
+    ui.add_enabled_ui(n > 1 && !dirty, |ui| {
+        let prev = chevron_button(ui, Chevron::Left);
+        if tip(prev).on_hover_text("Previous stage").clicked() {
+            picked = current.and_then(|c| c.checked_sub(1));
+        }
+        let combo = egui::ComboBox::from_id_salt("stage_switcher")
+            .selected_text(shown)
+            .width(sizing::SE_STAGE_SWITCHER_W)
+            .show_ui(ui, |ui| {
+                for (i, (_, name)) in state.stage_list.iter().enumerate() {
+                    if ui.selectable_label(current == Some(i), label(i, name)).clicked() && current != Some(i) {
+                        picked = Some(i);
+                    }
+                }
+            });
+        tip(combo.response);
+        let next = chevron_button(ui, Chevron::Right);
+        if tip(next).on_hover_text("Next stage").clicked() {
+            picked = current.map(|c| c + 1).filter(|&i| i < n);
+        }
+    });
+    picked
 }
 
 /// Fixed-width label cell so the inputs of the stacked rows line up. Hover shows `tip`.

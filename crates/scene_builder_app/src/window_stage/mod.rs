@@ -9,12 +9,14 @@
 //!   Navigation/Fixed-Duration/Sound column.
 //! - [`tags_section`] — the Stage Tags card.
 //! - [`positions`] — the Positions card: tab bar plus the per-position form.
+//! - [`preview`] — the collapsible HKX animation preview docked to the right of the form.
 //! - [`viewport`] — child viewport creation, bridge, and close handling.
 
 pub mod editor_form;
 pub mod editor_states;
 pub mod header;
 pub mod positions;
+pub mod preview;
 pub mod stage_tag_card;
 pub mod validation;
 pub mod viewport;

@@ -5,8 +5,10 @@ use std::sync::{
 use egui::{Context, ViewportBuilder, ViewportCommand, ViewportId};
 use scene_builder_core::project::NanoID;
 use crate::app_main::app_base::SceneBuilderApp;
-use crate::ui_base::sizing;
+use crate::ui_base::{colors, sizing};
+use crate::ui_element::panel_collapse;
 use crate::window_graph::nodes_layout;
+use crate::window_stage::preview::{state::Shared, view::panel as preview_panel};
 use super::editor_form;
 use super::editor_states::{StageEditorAction, StageEditorState};
 
@@ -16,28 +18,55 @@ pub(crate) struct StageEditorBridge {
     pub custom_tags: Vec<String>,
     pub custom_position_tags: Vec<String>,
     pub pending_action: Option<StageEditorAction>,
+    /// HKX preview panel expanded (collapsed by default).
+    pub preview_open: bool,
+    /// What the OS window is currently sized for (`preview_open` as of the last resize).
+    sized_for_preview: bool,
 }
 
 impl SceneBuilderApp {
-    pub(crate) fn open_stage_editor(&mut self, scene_id: &NanoID, stage_id: &NanoID) {
-        let Some(scene) = self.package.get_scene(scene_id) else {
-            return;
-        };
-        let Some(stage) = scene.get_stage(stage_id) else {
-            return;
-        };
+    /// Editor state for `stage_id`, built from the package as it is now.
+    fn build_stage_editor(&self, scene_id: &NanoID, stage_id: &NanoID) -> Option<StageEditorState> {
+        let scene = self.package.get_scene(scene_id)?;
+        let stage = scene.get_stage(stage_id)?;
         let is_branching = scene
             .graph
             .get(stage_id)
             .map(|n| n.dest.len() > 1)
             .unwrap_or(false);
-        let editor = StageEditorState::new(
+        let stage_list = scene.stages.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
+        Some(StageEditorState::new(
             scene_id.clone(),
             stage.clone(),
             scene.positions.clone(),
             scene.tags.clone(),
             is_branching,
-        );
+            stage_list,
+        ))
+    }
+
+    /// Write the editor's draft back into the package.
+    fn commit_stage_editor(&mut self, editor: &StageEditorState) {
+        let stage = editor.draft.clone();
+        if let Some(scene) = self.package.get_scene_mut(&editor.scene_id) {
+            if let Some(existing) = scene.get_stage_mut(&stage.id) {
+                *existing = stage;
+            } else {
+                let idx = scene.stages.len();
+                nodes_layout::ensure_graph_node(scene, &stage.id, idx);
+                scene.stages.push(stage);
+            }
+            scene.positions = editor.positions_info.clone();
+            scene.promote_universal_stage_tags();
+            self.mark_dirty();
+            self.status = "Stage saved".into();
+        }
+    }
+
+    pub(crate) fn open_stage_editor(&mut self, scene_id: &NanoID, stage_id: &NanoID) {
+        let Some(editor) = self.build_stage_editor(scene_id, stage_id) else {
+            return;
+        };
         self.stage_editor = Some(editor.clone());
         let vp_id = ViewportId::from_hash_of(("stage_editor", stage_id.0.as_str()));
         self.stage_editor_viewport_id = Some(vp_id);
@@ -47,6 +76,8 @@ impl SceneBuilderApp {
             custom_tags: self.prefs.custom_tags.clone(),
             custom_position_tags: self.prefs.custom_position_tags.clone(),
             pending_action: None,
+            preview_open: false,
+            sized_for_preview: false,
         })));
     }
 
@@ -66,6 +97,7 @@ impl SceneBuilderApp {
             self.stage_editor_viewport_id = None;
             self.stage_editor_bridge = None;
             self.stage_editor_close_signal = None;
+            self.hkx_preview = None;
             return;
         }
 
@@ -78,14 +110,15 @@ impl SceneBuilderApp {
             .expect("close_signal must exist when bridge does")
             .clone();
         let snapshot = self.stage_snapshot.clone();
-        let metrics = sizing::stage_editor_window_metrics();
+        let preview = self.hkx_preview_shared();
+        let size = sizing::stage_editor_window_size(false);
         ctx.show_viewport_deferred(
             vp_id,
             ViewportBuilder::default()
                 .with_title("Edit Stage")
-                .with_inner_size(metrics.default_size)
-                .with_min_inner_size(metrics.min_size)
-                .with_max_inner_size(metrics.default_size)
+                .with_inner_size(size)
+                .with_min_inner_size(size)
+                .with_max_inner_size(size)
                 .with_resizable(false)
                 .with_maximize_button(false)
                 .with_always_on_top(),
@@ -103,6 +136,15 @@ impl SceneBuilderApp {
                     b.pending_action = Some(StageEditorAction::Cancel);
                     return;
                 }
+                // Resize the fixed-size window when the preview panel is toggled.
+                if b.preview_open != b.sized_for_preview {
+                    b.sized_for_preview = b.preview_open;
+                    let size = sizing::stage_editor_window_size(b.preview_open);
+                    ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(size));
+                    ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(size));
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+                }
+                preview_side_panel(ctx, &mut b, preview.as_ref());
                 egui::CentralPanel::default().show(ctx, |ui| {
                     // Destructure through a single deref of the MutexGuard so each
                     // field below is a plain `&mut T`.
@@ -111,6 +153,7 @@ impl SceneBuilderApp {
                         custom_tags,
                         custom_position_tags,
                         pending_action,
+                        ..
                     } = &mut *b;
                     let action = editor_form::editor_form(ui, editor, custom_tags, custom_position_tags);
                     if action != StageEditorAction::None {
@@ -119,7 +162,7 @@ impl SceneBuilderApp {
                     // Let the HKX preview follow what is being edited (all actors + active tab).
                     let changed = snapshot.lock().map_or(false, |mut s| s.update(&editor.draft, editor.active_tab));
                     if changed {
-                        ui.ctx().request_repaint_of(crate::window_preview::viewport_id::preview_id());
+                        ui.ctx().request_repaint();
                     }
                 });
             },
@@ -157,23 +200,17 @@ impl SceneBuilderApp {
                 self.close_stage_editor();
             }
             StageEditorAction::Save => {
-                let scene_id = b.editor.scene_id.clone();
-                let stage = b.editor.draft.clone();
-                let infos = b.editor.positions_info.clone();
-                if let Some(scene) = self.package.get_scene_mut(&scene_id) {
-                    if let Some(existing) = scene.get_stage_mut(&stage.id) {
-                        *existing = stage;
-                    } else {
-                        let idx = scene.stages.len();
-                        nodes_layout::ensure_graph_node(scene, &stage.id, idx);
-                        scene.stages.push(stage);
-                    }
-                    scene.positions = infos;
-                    scene.promote_universal_stage_tags();
-                    self.mark_dirty();
-                    self.status = "Stage saved".into();
-                }
+                self.commit_stage_editor(&b.editor);
                 self.close_stage_editor();
+            }
+            StageEditorAction::SwitchStage { index } => {
+                // The switcher is disabled while there are unsaved edits, so nothing is lost here.
+                let scene_id = b.editor.scene_id.clone();
+                let target = b.editor.stage_list.get(index).map(|(id, _)| id.clone());
+                if let Some(new) = target.and_then(|id| self.build_stage_editor(&scene_id, &id)) {
+                    self.stage_editor = Some(new.clone());
+                    b.editor = new;
+                }
             }
             StageEditorAction::PickHkx { tab, event_idx } => {
                 self.spawn_position_hkx_dialog(tab, event_idx);
@@ -195,5 +232,66 @@ impl SceneBuilderApp {
             sig.store(true, Ordering::Relaxed);
         }
         // Cleanup happens in maybe_render_stage_editor_viewport on the next frame.
+    }
+}
+
+/// Right-docked HKX preview: a slim rail when collapsed, the live panel when expanded.
+fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<&Shared>) {
+    let dark = ctx.style().visuals.dark_mode;
+    let gap = sizing::STAGE_EDITOR_PANEL_GAP as i8;
+    // The panel itself paints the window background (so the inset gap is not left unpainted);
+    // the visible card is a nested frame inset like the form (top/bottom/right).
+    let outer = || {
+        egui::Frame::new()
+            .fill(ctx.style().visuals.panel_fill)
+            .inner_margin(egui::Margin { left: 0, right: gap, top: gap, bottom: gap })
+    };
+    let card = |margin: i8| {
+        egui::Frame::side_top_panel(&ctx.style())
+            .fill(colors::panel_bg(dark))
+            .stroke(egui::Stroke::new(sizing::PANEL_STROKE, colors::border(dark)))
+            .inner_margin(egui::Margin::same(margin))
+    };
+    match preview.filter(|_| b.preview_open) {
+        Some(sh) => {
+            let collapse = egui::SidePanel::right("stage_hkx_preview")
+                .resizable(false)
+                .exact_width(sizing::stage_editor_preview_w())
+                .frame(outer())
+                .show_separator_line(false)
+                .show(ctx, |ui| {
+                    card(sizing::PANEL_MARGIN)
+                        .show(ui, |ui| {
+                            ui.set_min_size(ui.available_size());
+                            preview_panel::show(ui, sh)
+                        })
+                        .inner
+                })
+                .inner;
+            if collapse {
+                b.preview_open = false;
+            }
+        }
+        None => {
+            let expand = egui::SidePanel::right("stage_hkx_rail")
+                .resizable(false)
+                .exact_width(sizing::stage_editor_rail_w())
+                .frame(outer())
+                .show_separator_line(false)
+                .show(ctx, |ui| {
+                    card(3)
+                        .show(ui, |ui| {
+                            ui.set_min_size(ui.available_size());
+                            panel_collapse::left_rail(ui, "HKX Preview")
+                        })
+                        .inner
+                })
+                .inner;
+            // The preview is created on first open (needs the main app), so ask for it.
+            if expand {
+                let tab = b.editor.active_tab;
+                b.pending_action = Some(StageEditorAction::PreviewHkx { tab, event_idx: 0 });
+            }
+        }
     }
 }

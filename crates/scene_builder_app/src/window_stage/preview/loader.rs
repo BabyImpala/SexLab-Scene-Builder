@@ -8,7 +8,6 @@ use scene_builder_core::hkx_preview::{
     load::{load_clip, load_skeleton},
 };
 
-use super::viewport_id::preview_id;
 use super::state::{Actor, ActorState, PreviewState, Shared, SkelPhase};
 
 pub(super) fn start_skeleton_load(sh: &Shared, ctx: &Context, path: PathBuf, st: &mut PreviewState) {
@@ -29,7 +28,7 @@ pub(super) fn start_skeleton_load(sh: &Shared, ctx: &Context, path: PathBuf, st:
             st.fit = None;
         }
         drop(st);
-        ctx.request_repaint_of(preview_id());
+        ctx.request_repaint_of(sh.viewport);
     });
 }
 
@@ -50,7 +49,7 @@ fn start_clip_load(sh: &Shared, ctx: &Context, event: String, path: PathBuf) {
             };
         }
         drop(st);
-        ctx.request_repaint_of(preview_id());
+        ctx.request_repaint_of(sh.viewport);
     });
 }
 
