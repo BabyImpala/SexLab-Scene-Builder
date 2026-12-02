@@ -69,7 +69,7 @@ impl Package {
 impl Package {
     /// Scenes whose Event Names are all present and unique across the pack; only those
     /// export Event Names as stage ids.
-    pub(crate) fn slal_name_scene_ids(&self) -> HashSet<String> {
+    pub fn slal_name_scene_ids(&self) -> HashSet<String> {
         let mut candidates: Vec<(String, Vec<String>)> = Vec::new();
         let mut counts: HashMap<String, usize> = HashMap::new();
         for scene in self

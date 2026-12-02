@@ -4,6 +4,10 @@
 //! Events 2–10 are identical across races; 0 (and rarely 1) come from the
 //! vanilla race behavior default/unequip event names FNIS embeds.
 
+#[cfg(test)]
+#[path = "../../../tests/unit/behavior_race_events.rs"]
+mod tests;
+
 const EVENTS_2_TO_10: &[&str] = &[
     "AnimObjLoad",
     "AnimObjDraw",
@@ -76,26 +80,4 @@ pub fn race_path_from_list(list_path: &std::path::Path) -> Option<String> {
         return None;
     }
     Some(components[actors_idx + 1..anim_idx].join("/"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn character_and_chaurus_event0() {
-        assert_eq!(fixed_events_for_race("character")[0], "IdleForceDefaultState");
-        assert_eq!(fixed_events_for_race("chaurus")[0], "FNISDefault");
-        assert_eq!(fixed_events_for_race("bear")[0], "returnToDefault");
-        assert_eq!(fixed_events_for_race("draugr")[1], "1");
-    }
-
-    #[test]
-    fn race_path_extraction() {
-        let p = Path::new(
-            "/x/meshes/actors/dlc02/scrib/animations/Pack/FNIS_Pack_scrib_List.txt",
-        );
-        assert_eq!(race_path_from_list(p).as_deref(), Some("dlc02/scrib"));
-    }
 }
