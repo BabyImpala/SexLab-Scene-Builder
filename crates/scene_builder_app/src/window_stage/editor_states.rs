@@ -11,6 +11,7 @@ pub enum StageEditorAction {
     Save,
     Cancel,
     PickHkx { tab: usize, event_idx: usize },
+    PreviewHkx { tab: usize, event_idx: usize },
 }
 
 

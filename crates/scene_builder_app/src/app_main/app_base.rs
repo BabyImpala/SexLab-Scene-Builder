@@ -22,6 +22,9 @@ use crate::ui_base::sizing;
 use crate::window_graph::graph_structs::GraphView;
 use crate::window_stage::editor_states::StageEditorState;
 use crate::window_stage::viewport::StageEditorBridge;
+use crate::window_preview::snapshot::StageSnapshot;
+use crate::window_preview::state::HkxPreview;
+use scene_builder_core::hkx_preview::index::HkxIndex;
 
 pub(crate) enum DialogResult {
     Open(PathBuf),
@@ -80,6 +83,13 @@ pub struct SceneBuilderApp {
     pub(crate) stage_editor_viewport_id: Option<egui::ViewportId>,
     pub(crate) stage_editor_bridge: Option<Arc<Mutex<StageEditorBridge>>>,
     pub(crate) stage_editor_close_signal: Option<Arc<AtomicBool>>,
+    pub(crate) hkx_preview: Option<HkxPreview>,
+    /// Where animation .hkx files can be found by name (feeds the preview).
+    pub(crate) hkx_index: HkxIndex,
+    /// Saved folders are only scanned once the preview is first opened.
+    pub(crate) hkx_roots_scanned: bool,
+    /// What the stage editor currently contains, for the preview to follow.
+    pub(crate) stage_snapshot: Arc<Mutex<StageSnapshot>>,
     pub(crate) job: JobUi,
     pub(crate) job_rx: Receiver<JobEvent>,
     pub(crate) job_tx: Sender<JobEvent>,
@@ -132,6 +142,10 @@ impl SceneBuilderApp {
             stage_editor_viewport_id: None,
             stage_editor_bridge: None,
             stage_editor_close_signal: None,
+            hkx_preview: None,
+            hkx_index: HkxIndex::new(),
+            hkx_roots_scanned: false,
+            stage_snapshot: Arc::new(Mutex::new(StageSnapshot::default())),
             job: JobUi::default(),
             job_rx,
             job_tx,

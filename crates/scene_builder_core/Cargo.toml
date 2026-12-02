@@ -17,4 +17,6 @@ bitflags = "2.13"
 log = { workspace = true }
 tokio = { version = "1", features = ["rt", "macros"] }
 serde_hkx_features = { git = "https://github.com/SARDONYX-sard/serde-hkx", tag = "1.0.1" }
+serde_hkx = { git = "https://github.com/SARDONYX-sard/serde-hkx", tag = "1.0.1" }
+havok_classes = { git = "https://github.com/SARDONYX-sard/serde-hkx", tag = "1.0.1" }
 indexmap = { version = "2", features = ["serde"] }

@@ -77,6 +77,7 @@ impl SceneBuilderApp {
             .as_ref()
             .expect("close_signal must exist when bridge does")
             .clone();
+        let snapshot = self.stage_snapshot.clone();
         let metrics = sizing::stage_editor_window_metrics();
         ctx.show_viewport_deferred(
             vp_id,
@@ -115,6 +116,11 @@ impl SceneBuilderApp {
                     if action != StageEditorAction::None {
                         *pending_action = Some(action);
                     }
+                    // Let the HKX preview follow what is being edited (all actors + active tab).
+                    let changed = snapshot.lock().map_or(false, |mut s| s.update(&editor.draft, editor.active_tab));
+                    if changed {
+                        ui.ctx().request_repaint_of(crate::window_preview::viewport_id::preview_id());
+                    }
                 });
             },
         );
@@ -123,7 +129,7 @@ impl SceneBuilderApp {
     /// Poll the bridge for actions produced by the child viewport's callback.
     /// Called from the main viewport's update, **after**
     /// `maybe_render_stage_editor_viewport`.
-    pub(crate) fn poll_stage_editor_actions(&mut self) {
+    pub(crate) fn poll_stage_editor_actions(&mut self, ctx: &Context) {
         let bridge = match &self.stage_editor_bridge {
             Some(b) => b.clone(),
             None => return,
@@ -143,6 +149,8 @@ impl SceneBuilderApp {
         let Some(action) = b.pending_action.take() else {
             return;
         };
+        // Opening the preview locks the bridge itself, so it happens after `b` is released.
+        let mut preview_request = None;
         match action {
             StageEditorAction::None => {}
             StageEditorAction::Cancel => {
@@ -170,6 +178,13 @@ impl SceneBuilderApp {
             StageEditorAction::PickHkx { tab, event_idx } => {
                 self.spawn_position_hkx_dialog(tab, event_idx);
             }
+            StageEditorAction::PreviewHkx { tab, event_idx } => {
+                preview_request = Some((tab, event_idx));
+            }
+        }
+        drop(b);
+        if let Some((tab, event_idx)) = preview_request {
+            self.open_hkx_preview(ctx, tab, event_idx);
         }
     }
 

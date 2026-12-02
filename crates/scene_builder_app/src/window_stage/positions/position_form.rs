@@ -60,6 +60,13 @@ pub(crate) fn render_position_form(
                     if ui.button("Choose\u{2026}").clicked() {
                         pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: 0 });
                     }
+                    if ui
+                        .add_enabled(!pos.event[0].is_empty(), egui::Button::new("Preview"))
+                        .on_hover_text("Play this animation on the human skeleton, together with the other actors of this stage.")
+                        .clicked()
+                    {
+                        pick_request = Some(StageEditorAction::PreviewHkx { tab, event_idx: 0 });
+                    }
                 });
 
                 if !*basic_anim {
@@ -80,6 +87,12 @@ pub(crate) fn render_position_form(
                             );
                             if ui.button("Choose\u{2026}").clicked() {
                                 pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
+                            }
+                            if ui
+                                .add_enabled(!pos.event[i].is_empty(), egui::Button::new("Preview"))
+                                .clicked()
+                            {
+                                pick_request = Some(StageEditorAction::PreviewHkx { tab, event_idx: i });
                             }
                             if ui.small_button("\u{2715}").clicked() {
                                 remove_at = Some(i);

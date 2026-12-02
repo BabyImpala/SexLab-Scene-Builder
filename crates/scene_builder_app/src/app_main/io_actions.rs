@@ -95,6 +95,8 @@ impl SceneBuilderApp {
     }
 
     pub(crate) fn start_slal_pack_import(&mut self, dir: PathBuf) {
+        // The pack's animation files are what the HKX preview needs to find.
+        self.add_hkx_root(dir.clone());
         let tx = self.job_tx.clone();
         self.job = JobUi {
             active: true,
@@ -159,6 +161,10 @@ impl SceneBuilderApp {
     }
 
     pub(crate) fn start_enrich_fnis(&mut self, paths: Vec<PathBuf>) {
+        // FNIS lists sit in the folder with the animations they list.
+        for dir in paths.iter().filter_map(|p| p.parent()) {
+            self.add_hkx_root(dir.to_path_buf());
+        }
         let mut pack = self.package.clone();
         let tx = self.job_tx.clone();
         self.job = JobUi {
@@ -298,6 +304,13 @@ impl SceneBuilderApp {
                             }
                         }
                     }
+                    // Remember where this file lives (and its siblings, usually the other actors)
+                    // so the preview can find them by name, then show the stage.
+                    self.hkx_index.add_file(&path);
+                    if let Some(dir) = path.parent() {
+                        self.hkx_index.add_dir(dir, false, crate::window_preview::viewport_id::repaint_hook(ctx));
+                    }
+                    self.open_hkx_preview(ctx, tab, event_idx);
                 }
                 DialogResult::Cancelled => {}
             }

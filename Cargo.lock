@@ -3282,11 +3282,13 @@ name = "scene_builder_core"
 version = "3.1.0"
 dependencies = [
  "bitflags 2.13.1",
+ "havok_classes",
  "indexmap 2.14.0",
  "log",
  "nanoid",
  "regex",
  "serde",
+ "serde_hkx",
  "serde_hkx_features",
  "serde_json",
  "serde_yaml",

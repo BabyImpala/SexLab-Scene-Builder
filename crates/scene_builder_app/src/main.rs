@@ -7,6 +7,7 @@ mod ui_base;
 mod ui_element;
 mod window_graph;
 mod window_panels;
+mod window_preview;
 mod window_stage;
 
 use log::LevelFilter;

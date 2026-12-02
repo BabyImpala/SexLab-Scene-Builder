@@ -327,7 +327,9 @@ impl App for SceneBuilderApp {
             });
 
         self.maybe_render_stage_editor_viewport(ctx);
-        self.poll_stage_editor_actions();
+        self.poll_stage_editor_actions(ctx);
+        self.maybe_render_hkx_preview(ctx);
+        self.poll_hkx_preview();
         self.modals(ctx);
         self.toasts.ui(ctx);
 
