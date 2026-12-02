@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::BufWriter,
     path::Path,
@@ -9,6 +9,7 @@ use crate::racekeys::map_racekey_to_legacy;
 
 use super::crud::Package;
 use super::fnis::{sanitize_anim_id, strip_actor_stage_suffix};
+use super::super::position::Position;
 use super::super::position_info::PositionInfo;
 use super::super::scene::Scene;
 use super::super::stage::Stage;
@@ -40,11 +41,12 @@ impl Package {
             ));
         }
 
+        let name_scenes = self.slal_name_scene_ids();
         let animations = self
             .scenes
             .values()
             .filter(|s| !s.has_warnings && !s.stages.is_empty())
-            .map(|scene| scene_to_slal_animation(scene))
+            .map(|scene| scene_to_slal_animation_with(scene, name_scenes.contains(&scene.id.0)))
             .collect::<Result<Vec<_>, _>>()?;
 
         let pack_id = self.fnis_mod_name();
@@ -62,6 +64,64 @@ impl Package {
         log::info!("Wrote SLAL JSON to {}", out_path.display());
         Ok(())
     }
+}
+
+impl Package {
+    /// Scenes whose Event Names are all present and unique across the pack; only those
+    /// export Event Names as stage ids.
+    pub(crate) fn slal_name_scene_ids(&self) -> HashSet<String> {
+        let mut candidates: Vec<(String, Vec<String>)> = Vec::new();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for scene in self
+            .scenes
+            .values()
+            .filter(|s| !s.has_warnings && !s.stages.is_empty())
+        {
+            let Ok(stages) = linear_stage_order(scene) else { continue };
+            if !scene_has_unique_event_names(&stages) {
+                continue;
+            }
+            let names: Vec<String> = stages
+                .iter()
+                .flat_map(|s| s.positions.iter())
+                .map(|p| p.event_name.trim().to_ascii_lowercase())
+                .collect();
+            for n in &names {
+                *counts.entry(n.clone()).or_default() += 1;
+            }
+            candidates.push((scene.id.0.clone(), names));
+        }
+        candidates
+            .into_iter()
+            .filter(|(_, names)| names.iter().all(|n| counts.get(n) == Some(&1)))
+            .map(|(id, _)| id)
+            .collect()
+    }
+}
+
+/// Every position has an Event Name and none repeat (case-insensitive).
+pub(crate) fn scene_has_unique_event_names(stages: &[&Stage]) -> bool {
+    let mut seen = HashSet::new();
+    for stage in stages {
+        for pos in &stage.positions {
+            let name = pos.event_name.trim();
+            if name.is_empty() || !seen.insert(name.to_ascii_lowercase()) {
+                return false;
+            }
+        }
+    }
+    !seen.is_empty()
+}
+
+/// Event Name when `use_names`, else the first event (the `.hkx` stem).
+pub(crate) fn position_slal_event(pos: &Position, use_names: bool) -> Option<String> {
+    if use_names {
+        let name = pos.event_name.trim();
+        if !name.is_empty() {
+            return Some(name.to_string());
+        }
+    }
+    pos.event.first().filter(|e| !e.is_empty()).cloned()
 }
 
 /// Determine SLAL actor type string from position info.
@@ -100,15 +160,15 @@ pub fn slal_actor_type(info: &PositionInfo) -> Result<(String, Option<String>, b
 }
 
 /// Prefer the shared `{id}_A#_S#` event prefix over a sanitized scene name.
-fn derive_slal_anim_id(scene: &Scene, stages: &[&Stage]) -> String {
+fn derive_slal_anim_id(scene: &Scene, stages: &[&Stage], use_names: bool) -> String {
     let fallback = sanitize_anim_id(&scene.name, &format!("Scene_{}", scene.id.0));
     let mut derived: Option<String> = None;
     for stage in stages {
         for pos in &stage.positions {
-            let Some(event) = pos.event.first().filter(|e| !e.is_empty()) else {
+            let Some(event) = position_slal_event(pos, use_names) else {
                 continue;
             };
-            let Some(id) = strip_actor_stage_suffix(event) else {
+            let Some(id) = strip_actor_stage_suffix(&event) else {
                 return fallback;
             };
             match &derived {
@@ -157,8 +217,14 @@ pub fn slal_timer_seconds(fixed_len_ms: f32) -> f32 {
 
 /// Convert a Scene to a SLAL animation JSON value.
 pub fn scene_to_slal_animation(scene: &Scene) -> Result<serde_json::Value, String> {
+    let use_names = scene_has_unique_event_names(&linear_stage_order(scene)?);
+    scene_to_slal_animation_with(scene, use_names)
+}
+
+/// As [`scene_to_slal_animation`], with the caller deciding whether Event Names are used.
+pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<serde_json::Value, String> {
     let stages = linear_stage_order(scene)?;
-    let anim_id = derive_slal_anim_id(scene, &stages);
+    let anim_id = derive_slal_anim_id(scene, &stages, use_names);
     let anim_name = if scene.name.is_empty() {
         anim_id.clone()
     } else {
@@ -198,11 +264,7 @@ pub fn scene_to_slal_animation(scene: &Scene) -> Result<serde_json::Value, Strin
                     anim_name, stage.id.0, actor_idx + 1
                 )
             })?;
-            let event_id = pos
-                .event
-                .first()
-                .cloned()
-                .filter(|s| !s.is_empty())
+            let event_id = position_slal_event(pos, use_names)
                 .unwrap_or_else(|| {
                     format!(
                         "{}_A{}_S{}",

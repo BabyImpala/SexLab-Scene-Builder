@@ -1,12 +1,13 @@
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use crate::project::{
     fnis_list::{
         anim_objs_to_csv,
         lookup_fnis_objects,
+        parse_fnis_event_files,
         parse_fnis_list_file,
         FnisAnimObjects,
     },
@@ -54,6 +55,56 @@ impl Package {
             }
         }
         Ok(summary)
+    }
+
+    /// Rewrite SLAL event names to the `.hkx` stems they play, via the FNIS lists, else a
+    /// unique prefixed match under `pack_dir`. Unresolved events are kept. Returns the count.
+    pub fn resolve_events_to_hkx_files(&mut self, fnis_lists: &[PathBuf], pack_dir: &Path) -> usize {
+        let mut by_event: HashMap<String, String> = HashMap::new();
+        for list in fnis_lists {
+            // lists are often not UTF-8
+            let Ok(bytes) = std::fs::read(list) else { continue };
+            for (event, stem) in parse_fnis_event_files(&String::from_utf8_lossy(&bytes)) {
+                by_event.entry(event).or_insert(stem);
+            }
+        }
+        let mut on_disk: Vec<String> = Vec::new();
+        collect_hkx_stems(pack_dir, 0, &mut on_disk);
+
+        let mut rewritten = 0;
+        for scene in self.scenes.values_mut() {
+            for stage in &mut scene.stages {
+                let auto_name = stage.name_from_first_hkx();
+                let mut changed = false;
+                for pos in &mut stage.positions {
+                    for ev in &mut pos.event {
+                        let key = ev.trim().to_ascii_lowercase();
+                        if key.is_empty() {
+                            continue;
+                        }
+                        let stem = by_event
+                            .get(&key)
+                            .cloned()
+                            .or_else(|| unique_prefixed_match(&key, &on_disk));
+                        if let Some(stem) = stem {
+                            if *ev != stem {
+                                *ev = stem;
+                                rewritten += 1;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                // keep auto-derived stage names in step
+                if changed && stage.name == auto_name {
+                    let name = stage.name_from_first_hkx();
+                    if !name.is_empty() {
+                        stage.name = name;
+                    }
+                }
+            }
+        }
+        rewritten
     }
 
     /// Enrich package animations from FNIS AnimList files.
@@ -192,4 +243,36 @@ fn apply_fnis_objects(
         }
     }
     updated
+}
+
+fn collect_hkx_stems(dir: &Path, depth: usize, out: &mut Vec<String>) {
+    if depth > 10 {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else { continue };
+        if ft.is_dir() {
+            collect_hkx_stems(&path, depth + 1, out);
+        } else if path.extension().map_or(false, |e| e.eq_ignore_ascii_case("hkx")) {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                out.push(stem.to_string());
+            }
+        }
+    }
+}
+
+/// The single stem equal to `event` minus a leading `<prefix>_`.
+fn unique_prefixed_match(event_lower: &str, stems: &[String]) -> Option<String> {
+    let mut hits = stems.iter().filter(|s| {
+        let s = s.to_ascii_lowercase();
+        event_lower.len() > s.len()
+            && event_lower.ends_with(&s)
+            && event_lower.as_bytes()[event_lower.len() - s.len() - 1] == b'_'
+    });
+    match (hits.next(), hits.next()) {
+        (Some(s), None) => Some(s.clone()),
+        _ => None,
+    }
 }

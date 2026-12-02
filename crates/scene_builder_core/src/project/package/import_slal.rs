@@ -61,6 +61,10 @@ impl Package {
             );
         }
 
+        // after the FNIS enrich, which matches by event name
+        let resolved = prjct.resolve_events_to_hkx_files(&fnis_lists, &dir);
+        log::info!("Resolved {} event(s) to their .hkx file names", resolved);
+
         if !source_files.is_empty() {
             if let Some(p) = progress {
                 p.set_message("Enriching from SLAnim sources…");
@@ -143,8 +147,10 @@ impl Package {
                 }
                 for (i, evt) in events.iter().enumerate() {
                     let edit_position = &mut scene.stages[i].positions[n];
-                    edit_position.event =
-                        vec![evt["id"].as_str().ok_or("Missing id attribute")?.into()];
+                    let id: String = evt["id"].as_str().ok_or("Missing id attribute")?.into();
+                    // `event` is repointed at the real .hkx later on pack import
+                    edit_position.event_name = id.clone();
+                    edit_position.event = vec![id];
                     edit_position.add_cum = actor_add_cum;
                     // SLAL stage offsets (Skyrim: X=side, Y=forward, Z=up)
                     if let Some(v) = evt.get("side").and_then(|v| v.as_f64()) {

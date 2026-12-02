@@ -301,6 +301,148 @@ mod tests {
     }
 
     #[test]
+    fn slal_import_sets_event_name_from_stage_id() {
+        let tmp = std::env::temp_dir().join(format!("slsb_event_name_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let json = tmp.join("pack.json");
+        fs::write(
+            &json,
+            r#"{"name":"P","animations":[{"name":"X","actors":[
+                {"type":"Female","stages":[{"id":"Anubs_ABG_A1_S1"},{"id":"Anubs_ABG_A1_S2"}]},
+                {"type":"Male","stages":[{"id":"Anubs_ABG_A2_S1"},{"id":"Anubs_ABG_A2_S2"}]}]}]}"#,
+        )
+        .unwrap();
+        let pack = Package::from_slal(json).unwrap();
+        let scene = pack.scenes.values().next().unwrap();
+        let names: Vec<_> = scene
+            .stages
+            .iter()
+            .flat_map(|s| s.positions.iter().map(|p| p.event_name.clone()))
+            .collect();
+        assert_eq!(
+            names,
+            ["Anubs_ABG_A1_S1", "Anubs_ABG_A2_S1", "Anubs_ABG_A1_S2", "Anubs_ABG_A2_S2"]
+        );
+        for stage in &scene.stages {
+            for pos in &stage.positions {
+                assert_eq!(pos.event, vec![pos.event_name.clone()]);
+            }
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    fn named_pos(event: &str, name: &str) -> Position {
+        let mut p = test_pos(event);
+        p.event_name = name.into();
+        p
+    }
+
+    fn female_slot() -> PositionInfo {
+        PositionInfo {
+            sex: Sex { male: false, female: true, futa: false },
+            ..Default::default()
+        }
+    }
+
+    fn two_stage_scene(id: &str, name: &str, n1: &str, n2: &str) -> Scene {
+        let s1 = test_stage("s1", vec![named_pos("ABG_A1_S1", n1)], "");
+        let s2 = test_stage("s2", vec![named_pos("ABG_A1_S2", n2)], "");
+        Scene {
+            id: NanoID(id.into()),
+            name: name.into(),
+            stages: vec![s1, s2],
+            positions: vec![female_slot()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn slal_export_uses_event_names_as_stage_ids_and_fnis_events() {
+        let scene = two_stage_scene("sc1", "Big Guy", "Anubs_ABG_A1_S1", "Anubs_ABG_A1_S2");
+        let anim = scene_to_slal_animation(&scene).unwrap();
+        let stages = anim["actors"][0]["stages"].as_array().unwrap();
+        assert_eq!(stages[0]["id"], "Anubs_ABG_A1_S1");
+        assert_eq!(stages[1]["id"], "Anubs_ABG_A1_S2");
+        assert_eq!(anim["id"], "Anubs_ABG");
+
+        let tmp = std::env::temp_dir().join(format!("slsb_slal_names_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let mut pack = Package::new();
+        pack.pack_name = "TestPack".into();
+        pack.scenes.insert(scene.id.clone(), scene);
+        pack.write_fnis_files_slal(&tmp).unwrap();
+        let list = fs::read_to_string(
+            tmp.join("meshes/actors/character/animations/TestPack/FNIS_TestPack_List.txt"),
+        )
+        .unwrap();
+        assert!(list.contains("Anubs_ABG_A1_S1 ABG_A1_S1.hkx"), "{list}");
+        assert!(list.contains("Anubs_ABG_A1_S2 ABG_A1_S2.hkx"), "{list}");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn slal_export_falls_back_to_events_when_names_missing_or_repeated() {
+        let dup = two_stage_scene("a", "Dup", "Same", "same");
+        let anim = scene_to_slal_animation(&dup).unwrap();
+        assert_eq!(anim["actors"][0]["stages"][0]["id"], "ABG_A1_S1");
+        let missing = two_stage_scene("b", "Missing", "Only_One", "");
+        let anim = scene_to_slal_animation(&missing).unwrap();
+        assert_eq!(anim["actors"][0]["stages"][1]["id"], "ABG_A1_S2");
+
+        let mut pack = Package::new();
+        for sc in [
+            two_stage_scene("c", "C", "Shared_1", "C_2"),
+            two_stage_scene("d", "D", "Shared_1", "D_2"),
+            two_stage_scene("e", "E", "E_1", "E_2"),
+        ] {
+            pack.scenes.insert(sc.id.clone(), sc);
+        }
+        let ids = pack.slal_name_scene_ids();
+        assert_eq!(ids.len(), 1);
+        assert!(ids.contains("e"));
+    }
+
+    #[test]
+    fn resolve_events_rewrites_prefixed_ids_to_real_hkx_names() {
+        let tmp = std::env::temp_dir().join(format!("slsb_resolve_hkx_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let anims = tmp.join("Meshes/actors/character/animations/Anubs Bigguy");
+        fs::create_dir_all(&anims).unwrap();
+        fs::write(anims.join("ABG_A1_S1.hkx"), b"").unwrap();
+        fs::write(anims.join("ABG_A1_S2.hkx"), b"").unwrap();
+        fs::write(anims.join("Solo_A1_S1.hkx"), b"").unwrap();
+        let list = anims.join("FNIS_Anubs Bigguy_List.txt");
+        fs::write(
+            &list,
+            "s -a,Tn Anubs_ABG_A1_S1 ABG_A1_S1.hkx \r\n+ Anubs_ABG_A1_S2 ABG_A1_S2.hkx \r\n",
+        )
+        .unwrap();
+
+        let mut p1 = test_pos("Anubs_ABG_A1_S1");
+        p1.event_name = "Anubs_ABG_A1_S1".into();
+        let mut s1 = test_stage("s1", vec![p1], "");
+        s1.name = "Anubs_ABG_S1".into();
+        let s2 = test_stage("s2", vec![test_pos("Anubs_ABG_A1_S2")], "");
+        let s3 = test_stage("s3", vec![test_pos("Anubs_Solo_A1_S1")], "");
+        let s4 = test_stage("s4", vec![test_pos("Anubs_Missing_A1_S1")], "");
+        let mut pack = Package::new();
+        let scene = Scene { name: "t".into(), stages: vec![s1, s2, s3, s4], ..Default::default() };
+        pack.scenes.insert(scene.id.clone(), scene);
+
+        let n = pack.resolve_events_to_hkx_files(&[list], &tmp);
+        assert_eq!(n, 3);
+        let scene = pack.scenes.values().next().unwrap();
+        let ev = |i: usize| scene.stages[i].positions[0].event[0].clone();
+        assert_eq!(ev(0), "ABG_A1_S1");
+        assert_eq!(scene.stages[0].positions[0].event_name, "Anubs_ABG_A1_S1");
+        assert_eq!(ev(1), "ABG_A1_S2");
+        assert_eq!(ev(2), "Solo_A1_S1");
+        assert_eq!(ev(3), "Anubs_Missing_A1_S1");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
     fn enrich_from_fnis_overwrites_anim_obj_by_event() {
         let mut male = test_pos("yhd9B_Billyy_ChairDildo_A1_S1");
         male.anim_obj = String::new();

@@ -158,18 +158,20 @@ impl Package {
             ));
         }
 
+        let name_scenes = self.slal_name_scene_ids();
         let mut events: HashMap<&str, Vec<String>> = HashMap::new();
         for scene in self
             .scenes
             .values()
             .filter(|s| !s.has_warnings && !s.stages.is_empty())
         {
+            let use_names = name_scenes.contains(&scene.id.0);
             let stages = super::export_slal::linear_stage_order(scene)?;
             let anim_id = sanitize_anim_id(&scene.name, &format!("Scene_{}", scene.id.0));
 
             for actor_idx in 0..scene.positions.len() {
                 let race = scene.positions[actor_idx].race.as_str();
-                let mut stage_rows: Vec<(String, Vec<String>, bool)> = Vec::new();
+                let mut stage_rows: Vec<(String, String, Vec<String>, bool)> = Vec::new();
                 for stage in &stages {
                     let pos = stage.positions.get(actor_idx).ok_or_else(|| {
                         format!(
@@ -178,7 +180,7 @@ impl Package {
                             actor_idx + 1
                         )
                     })?;
-                    let event = pos
+                    let file = pos
                         .event
                         .first()
                         .cloned()
@@ -190,12 +192,15 @@ impl Package {
                                 actor_idx + 1
                             )
                         })?;
-                    if event == "__BLANK__" || event == "__DEFAULT__" {
+                    if file == "__BLANK__" || file == "__DEFAULT__" {
                         stage_rows.clear();
                         break;
                     }
+                    let event = super::export_slal::position_slal_event(pos, use_names)
+                        .unwrap_or_else(|| file.clone());
                     stage_rows.push((
                         event,
+                        file,
                         split_anim_objs(&pos.anim_obj),
                         stage.extra.fixed_len > 0.0,
                     ));

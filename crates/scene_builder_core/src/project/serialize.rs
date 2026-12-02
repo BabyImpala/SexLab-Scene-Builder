@@ -52,7 +52,7 @@ pub fn make_fnis_lines(
     let opts = slsb_fnis_options(fixed_len, !anim_obj.is_empty());
     events
         .iter()
-        .map(|event| make_fnis_line("b", event, hash, &opts, anim_obj))
+        .map(|event| make_fnis_line("b", event, event, hash, &opts, anim_obj))
         .collect()
 }
 
@@ -68,23 +68,25 @@ fn slsb_fnis_options(fixed_len: bool, has_anim_obj: bool) -> String {
 // Classic SexLab / SLAL previously used `s`/`+` sequences. For P+ / Pandora we
 // emit singular `b` lines (md/o/a,Tn) so Behavior.hkx can be generated in-app.
 // Event names are un-hashed to match SLAL JSON stage ids. FootIK is out of v1.
+// Stage rows are `(event, file_stem, anim_objs, fixed_len)`.
 pub fn make_fnis_lines_slal_sequence(
     anim_id: &str,
-    stages: &[(String, Vec<String>, bool)],
+    stages: &[(String, String, Vec<String>, bool)],
 ) -> Vec<String> {
     let mut lines = vec![format!("' {}", anim_id)];
-    for (event, anim_obj, fixed_len) in stages {
+    for (event, file, anim_obj, fixed_len) in stages {
         let options = slsb_fnis_options(*fixed_len, !anim_obj.is_empty());
-        lines.push(make_fnis_line("b", event, "", &options, anim_obj));
+        lines.push(make_fnis_line("b", event, file, "", &options, anim_obj));
     }
     lines
 }
 
-/// One FNIS AnimList line: `<type><options> <hash><event> <event>.hkx<animobjs>`.
+/// One FNIS AnimList line: `<type><options> <hash><event> <file>.hkx<animobjs>`.
 /// An empty `hash` omits the prefix (SLAL sequence lines are un-hashed).
 fn make_fnis_line(
     anim_type: &str,
     event: &str,
+    file: &str,
     hash: &str,
     options: &str,
     anim_obj: &[String],
@@ -95,7 +97,7 @@ fn make_fnis_line(
         fnis_option_token(options),
         hash,
         event,
-        event,
+        file,
         anim_obj
             .iter()
             .fold(String::from(""), |acc, x| format!("{} {}", acc, x))

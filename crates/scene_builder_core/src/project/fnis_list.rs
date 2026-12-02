@@ -67,6 +67,36 @@ pub fn parse_fnis_list(text: &str) -> HashMap<String, FnisAnimObjects> {
     out
 }
 
+/// `(lowercase event, file stem)` for every AnimList line, with or without AnimObjects.
+pub fn parse_fnis_event_files(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() || line.starts_with('\'') {
+            continue;
+        }
+        let splits: Vec<&str> = line.split_whitespace().collect();
+        let Some(i) = splits.iter().position(|t| t.to_ascii_lowercase().ends_with(".hkx")) else {
+            continue;
+        };
+        if i == 0 {
+            continue;
+        }
+        let event = splits[i - 1];
+        if event.starts_with('-') || event.len() <= 1 {
+            continue;
+        }
+        let file = splits[i].replace('\\', "/");
+        let file = file.rsplit('/').next().unwrap_or(&file);
+        let stem = &file[..file.len() - ".hkx".len()];
+        if stem.is_empty() {
+            continue;
+        }
+        out.push((event.to_ascii_lowercase(), stem.to_string()));
+    }
+    out
+}
+
 pub fn parse_fnis_list_file(path: &Path) -> Result<HashMap<String, FnisAnimObjects>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     Ok(parse_fnis_list(&text))
@@ -154,5 +184,18 @@ b -md yhd9plain_a1 plain_a1.hkx
         let hit = lookup_fnis_objects(&map, "yhd9B_Billyy_ChairDildo_A1_S1").unwrap();
         assert_eq!(hit.0, "b_billyy_chairdildo_a1_s1");
         assert_eq!(hit.1.anim_objs, vec!["AOChairA".to_string()]);
+    }
+
+    #[test]
+    fn event_files_map_event_to_differently_named_file() {
+        let text = "Version V1.0\r\n\r\ns -a,Tn Anubs_ABG_A1_S1 ABG_A1_S1.hkx \r\n+ Anubs_ABG_A1_S2 ABG_A1_S2.hkx \r\n";
+        let pairs = parse_fnis_event_files(text);
+        assert_eq!(
+            pairs,
+            vec![
+                ("anubs_abg_a1_s1".to_string(), "ABG_A1_S1".to_string()),
+                ("anubs_abg_a1_s2".to_string(), "ABG_A1_S2".to_string()),
+            ]
+        );
     }
 }
