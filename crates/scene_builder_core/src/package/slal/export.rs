@@ -17,6 +17,7 @@ use super::super::project::{
         position_info::PositionInfo,
     },
 };
+use super::offsets::slal_forward_compensation;
 
 impl Package {
     /// Export the full SLAL pack (JSON, FNIS lists, behaviors), staging then merging.
@@ -232,6 +233,11 @@ pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<se
     tag_set.retain(|t| !t.is_empty());
     let tags = tag_set.join(",");
 
+    let stage_forward_comp: Vec<f32> = stages
+        .iter()
+        .map(|s| slal_forward_compensation(s))
+        .collect();
+
     let mut actors = Vec::new();
     let mut creature_race: Option<String> = None;
     for (actor_idx, info) in scene.positions.iter().enumerate() {
@@ -243,7 +249,7 @@ pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<se
         }
 
         let mut actor_stages = Vec::new();
-        for stage in &stages {
+        for (stage_idx, stage) in stages.iter().enumerate() {
             let pos = stage.positions.get(actor_idx).ok_or_else(|| {
                 format!(
                     "Scene '{}' stage '{}' missing position {}",
@@ -262,10 +268,12 @@ pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<se
 
             let mut stage_obj = serde_json::json!({ "id": event_id });
             let off = &pos.offset;
-            if off.x != 0.0 || off.y != 0.0 || off.z != 0.0 || off.r != 0.0 {
+            let raw_forward = off.y + stage_forward_comp[stage_idx];
+            let forward = if raw_forward == 0.0 { 0.0 } else { raw_forward };
+            if off.x != 0.0 || forward != 0.0 || off.z != 0.0 || off.r != 0.0 {
                 // Match Skyrim Location: X=side, Y=forward, Z=up
                 stage_obj["side"] = serde_json::json!(off.x);
-                stage_obj["forward"] = serde_json::json!(off.y);
+                stage_obj["forward"] = serde_json::json!(forward);
                 stage_obj["up"] = serde_json::json!(off.z);
                 stage_obj["rotate"] = serde_json::json!(off.r);
             }
