@@ -3,14 +3,17 @@
 
 use std::path::PathBuf;
 
+use crate::window_stage::hkx_preview::load::{load_clip, load_skeleton};
 use egui::Context;
-use scene_builder_core::hkx_preview::{
-    load::{load_clip, load_skeleton},
-};
 
 use super::state::{Actor, ActorState, PreviewState, Shared, SkelPhase};
 
-pub(super) fn start_skeleton_load(sh: &Shared, ctx: &Context, path: PathBuf, st: &mut PreviewState) {
+pub(super) fn start_skeleton_load(
+    sh: &Shared,
+    ctx: &Context,
+    path: PathBuf,
+    st: &mut PreviewState,
+) {
     st.skel_gen += 1;
     let generation = st.skel_gen;
     st.skel = SkelPhase::Loading;
@@ -38,10 +41,11 @@ fn start_clip_load(sh: &Shared, ctx: &Context, event: String, path: PathBuf) {
     std::thread::spawn(move || {
         let result = load_clip(&path);
         let mut st = sh.state.lock().unwrap();
-        let slot = st
-            .actors
-            .iter_mut()
-            .find(|a| a.event == event && a.path.as_ref() == Some(&path) && matches!(a.state, ActorState::Loading));
+        let slot = st.actors.iter_mut().find(|a| {
+            a.event == event
+                && a.path.as_ref() == Some(&path)
+                && matches!(a.state, ActorState::Loading)
+        });
         if let Some(actor) = slot {
             actor.state = match result {
                 Ok(clip) => ActorState::Ready(Box::new(clip)),
@@ -55,13 +59,25 @@ fn start_clip_load(sh: &Shared, ctx: &Context, event: String, path: PathBuf) {
 
 fn new_actor(sh: &Shared, ctx: &Context, event: String, path: Option<PathBuf>) -> Actor {
     if event.is_empty() {
-        return Actor { event, path, state: ActorState::Empty };
+        return Actor {
+            event,
+            path,
+            state: ActorState::Empty,
+        };
     }
     match path {
-        None => Actor { event, path: None, state: ActorState::Missing },
+        None => Actor {
+            event,
+            path: None,
+            state: ActorState::Missing,
+        },
         Some(p) => {
             start_clip_load(sh, ctx, event.clone(), p.clone());
-            Actor { event, path: Some(p), state: ActorState::Loading }
+            Actor {
+                event,
+                path: Some(p),
+                state: ActorState::Loading,
+            }
         }
     }
 }
@@ -76,16 +92,33 @@ pub(super) fn sync(sh: &Shared, st: &mut PreviewState, ctx: &Context) {
     st.seen_snapshot = snap.version;
     st.seen_index = index_version;
 
-    let mut old: Vec<Option<Actor>> = std::mem::take(&mut st.actors).into_iter().map(Some).collect();
+    let mut old: Vec<Option<Actor>> = std::mem::take(&mut st.actors)
+        .into_iter()
+        .map(Some)
+        .collect();
     let mut next = Vec::with_capacity(snap.events.len());
     for (i, events) in snap.events.iter().enumerate() {
-        let slot = if i == snap.active_tab { snap.active_event.min(events.len().saturating_sub(1)) } else { 0 };
-        let event = events.get(slot).map(|e| e.trim().to_string()).unwrap_or_default();
-        let path = if event.is_empty() { None } else { sh.index.lookup(&event) };
+        let slot = if i == snap.active_tab {
+            snap.active_event.min(events.len().saturating_sub(1))
+        } else {
+            0
+        };
+        let event = events
+            .get(slot)
+            .map(|e| e.trim().to_string())
+            .unwrap_or_default();
+        let path = if event.is_empty() {
+            None
+        } else {
+            sh.index.lookup(&event)
+        };
         // Keep an actor (and its decoded clip) if nothing about it changed.
         let reused = old
             .iter_mut()
-            .find(|a| a.as_ref().map_or(false, |a| a.event == event && a.path == path))
+            .find(|a| {
+                a.as_ref()
+                    .map_or(false, |a| a.event == event && a.path == path)
+            })
             .and_then(|a| a.take());
         next.push(match reused {
             Some(actor) => actor,

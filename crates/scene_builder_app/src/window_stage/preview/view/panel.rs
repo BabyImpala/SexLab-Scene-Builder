@@ -59,12 +59,25 @@ pub fn advance(ctx: &Context, st: &mut PreviewState) {
 pub fn controls(ui: &mut Ui, st: &mut PreviewState) -> bool {
     let mut change_skeleton = false;
     let duration = st.duration();
-    let PreviewState { actors, active, playing, looping, time, .. } = st;
+    let PreviewState {
+        actors,
+        active,
+        playing,
+        looping,
+        time,
+        ..
+    } = st;
     ui.add_space(4.0);
 
     let has_clip = duration > 0.0;
     ui.horizontal(|ui| {
-        if ui.add_enabled(has_clip, egui::Button::new(if *playing { "Pause" } else { "Play" })).clicked() {
+        if ui
+            .add_enabled(
+                has_clip,
+                egui::Button::new(if *playing { "Pause" } else { "Play" }),
+            )
+            .clicked()
+        {
             if !*playing && *time >= duration {
                 *time = 0.0;
             }
@@ -77,7 +90,10 @@ pub fn controls(ui: &mut Ui, st: &mut PreviewState) -> bool {
     });
     // Timeline gets its own full-width row; squeezed into the button row it shrank to a knob.
     ui.spacing_mut().slider_width = ui.available_width();
-    ui.add_enabled(has_clip, egui::Slider::new(time, 0.0..=duration.max(0.001)).show_value(false));
+    ui.add_enabled(
+        has_clip,
+        egui::Slider::new(time, 0.0..=duration.max(0.001)).show_value(false),
+    );
 
     ui.horizontal(|ui| {
         if let Some(a) = actors.get(*active).filter(|a| !a.event.is_empty()) {

@@ -9,12 +9,12 @@ mod window_graph;
 mod window_panels;
 mod window_stage;
 
-use log::LevelFilter;
-use std::fs::OpenOptions;
-use std::path::PathBuf;
 use crate::app_main::app_base::SceneBuilderApp;
 use crate::app_prefs::constants;
 use crate::app_prefs::user_config::Prefs;
+use log::LevelFilter;
+use std::fs::OpenOptions;
+use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
     let want_console = std::env::args().any(|a| a == "--console" || a == "-c");
@@ -31,14 +31,13 @@ fn main() -> eframe::Result<()> {
     init_logging(prefs.show_console);
 
     // Restore the persisted window geometry (size, position, maximized state).
-    let mut viewport = prefs
-        .apply_viewport(
-            egui::ViewportBuilder::default()
-                .with_title(constants::APP_TITLE)
-                // Wayland / X11 match the window to its .desktop launcher (and so its icon)
-                // by this id; it must equal the .desktop file name and StartupWMClass.
-                .with_app_id("scene_builder_app"),
-        );
+    let mut viewport = prefs.apply_viewport(
+        egui::ViewportBuilder::default()
+            .with_title(constants::APP_TITLE)
+            // Wayland / X11 match the window to its .desktop launcher (and so its icon)
+            // by this id; it must equal the .desktop file name and StartupWMClass.
+            .with_app_id("scene_builder_app"),
+    );
 
     if let Some(icon) = load_icon() {
         viewport = viewport.with_icon(icon);
@@ -85,7 +84,10 @@ fn init_logging(also_console: bool) {
     #[cfg(windows)]
     {
         let _ = also_console;
-        dispatch = dispatch.chain(Box::new(app_main::console_win::console_writer()) as Box<dyn std::io::Write + Send>);
+        dispatch =
+            dispatch
+                .chain(Box::new(app_main::console_win::console_writer())
+                    as Box<dyn std::io::Write + Send>);
     }
 
     #[cfg(not(windows))]

@@ -1,5 +1,5 @@
-use std::sync::mpsc::Sender;
 use scene_builder_core::Progress;
+use std::sync::mpsc::Sender;
 
 #[derive(Debug, Clone)]
 pub enum JobEvent {
@@ -13,7 +13,7 @@ pub enum JobEvent {
         message: String,
     },
     PackageUpdated {
-        package: scene_builder_core::project::package::Package,
+        package: scene_builder_core::package::project::Package,
         message: String,
         dirty: bool,
     },

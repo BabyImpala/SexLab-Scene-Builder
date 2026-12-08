@@ -1,18 +1,15 @@
 //! Layered BFS graph layout for stage nodes.
 
-use std::collections::{HashMap, HashSet, VecDeque};
-use egui::{Pos2, Rect};
-use scene_builder_core::project::define::Node;
-use scene_builder_core::project::scene::Scene;
-use scene_builder_core::project::NanoID;
 use crate::app_prefs::constants;
 use crate::ui_base::sizing;
+use egui::{Pos2, Rect};
+use scene_builder_core::definitions::NanoID;
+use scene_builder_core::definitions::Node;
+use scene_builder_core::package::project::scene::Scene;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// BFS layered layout from `scene.root`, writing `Node.x` / `Node.y`.
-pub fn arrange_all_graph_nodes(
-    scene: &mut Scene,
-    canvas_width: Option<f32>
-) {
+pub fn arrange_all_graph_nodes(scene: &mut Scene, canvas_width: Option<f32>) {
     ensure_all_graph_nodes(scene);
 
     let node_ids: Vec<NanoID> = scene.stages.iter().map(|s| s.id.clone()).collect();
@@ -28,7 +25,10 @@ pub fn arrange_all_graph_nodes(
 
     // Reflow nodes to fit actual visible canvas width; wrap additional ones to next row.
     let max_per_row = canvas_width
-        .map(|w| (((w - constants::DEFAULT_NODE_ORIGIN_X * 2.0) / sizing::LAYOUT_H_GAP).floor() as usize).max(1))
+        .map(|w| {
+            (((w - constants::DEFAULT_NODE_ORIGIN_X * 2.0) / sizing::LAYOUT_H_GAP).floor() as usize)
+                .max(1)
+        })
         .unwrap_or(constants::MAX_STAGES_PER_ROW);
 
     let nodes_hashmap = compute_nodes_layout_hashmap(scene, &root_id, &node_ids, max_per_row);
@@ -60,18 +60,22 @@ pub fn nodes_hashmap_all_origin(scene: &Scene) -> bool {
 
 /// Ensure a graph node exists for the given stage ID (or create one).
 pub fn ensure_graph_node(scene: &mut Scene, stage_id: &NanoID, index: usize) {
-    scene.graph.entry(stage_id.clone()).or_insert_with(|| assign_default_node_coords(index));
+    scene
+        .graph
+        .entry(stage_id.clone())
+        .or_insert_with(|| assign_default_node_coords(index));
 }
 
 /// Build a HashMap of stage ID → world position from the current scene graph (or create one).
 pub(crate) fn get_nodes_layout_hashmap(scene: &Scene) -> HashMap<NanoID, Pos2> {
     let mut map = HashMap::new();
     for (index, stage) in scene.stages.iter().enumerate() {
-        let node = scene.graph.get(&stage.id).cloned().unwrap_or_else(|| assign_default_node_coords(index));
-        map.insert(
-            stage.id.clone(), 
-            Pos2::new(node.x, node.y)
-        );
+        let node = scene
+            .graph
+            .get(&stage.id)
+            .cloned()
+            .unwrap_or_else(|| assign_default_node_coords(index));
+        map.insert(stage.id.clone(), Pos2::new(node.x, node.y));
     }
     map
 }
@@ -107,18 +111,23 @@ fn assign_default_node_coords(index: usize) -> Node {
 
 /// Ensures that graph nodes exists for all the stages in a scene.
 fn ensure_all_graph_nodes(scene: &mut Scene) {
-    let stages: Vec<(NanoID, usize)> = scene.stages.iter().enumerate().map(|(i, s)| (s.id.clone(), i)).collect();
+    let stages: Vec<(NanoID, usize)> = scene
+        .stages
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.clone(), i))
+        .collect();
     for (stage_id, i) in stages {
         ensure_graph_node(scene, &stage_id, i);
     }
 }
 
 /// Computes a layout HashMap for a subset of nodes in the scene graph.
-/// 
+///
 /// This starts from given `root_id` to assign hierarchical levels to connected node.
 /// It then calculates 2D coordinates:
 /// - **Linear graphs** exceeding `max_per_row` wrap into snaking rows (odd rows run right-to-left).
-/// - **Branching graphs** place nodes across horizontal levels (`lv`), wrapping wider 
+/// - **Branching graphs** place nodes across horizontal levels (`lv`), wrapping wider
 ///   sub-rows vertically and offsetting them using branch fractions.
 /// - **Orphaned nodes** (unreachable from the root) are grouped and placed at the bottom.
 fn compute_nodes_layout_hashmap(
@@ -194,8 +203,9 @@ fn compute_nodes_layout_hashmap(
             let col = col_idx as f32;
             nodes_hashmap.insert(
                 (*id).clone(),
-                (constants::DEFAULT_NODE_ORIGIN_X + col * sizing::LAYOUT_H_GAP,
-                    constants::DEFAULT_NODE_ORIGIN_Y + row * sizing::LAYOUT_V_GAP
+                (
+                    constants::DEFAULT_NODE_ORIGIN_X + col * sizing::LAYOUT_H_GAP,
+                    constants::DEFAULT_NODE_ORIGIN_Y + row * sizing::LAYOUT_V_GAP,
                 ),
             );
         }
@@ -211,8 +221,12 @@ fn compute_nodes_layout_hashmap(
                     nodes_hashmap.insert(
                         (*id).clone(),
                         (
-                            constants::DEFAULT_NODE_ORIGIN_X + (lv as f32) * sizing::LAYOUT_H_GAP + sub_col * (sizing::LAYOUT_H_GAP * constants::BRANCH_SUB_COL_FRACTION),
-                            constants::DEFAULT_NODE_ORIGIN_Y + (row_cursor + sub_row) * sizing::LAYOUT_V_GAP,
+                            constants::DEFAULT_NODE_ORIGIN_X
+                                + (lv as f32) * sizing::LAYOUT_H_GAP
+                                + sub_col
+                                    * (sizing::LAYOUT_H_GAP * constants::BRANCH_SUB_COL_FRACTION),
+                            constants::DEFAULT_NODE_ORIGIN_Y
+                                + (row_cursor + sub_row) * sizing::LAYOUT_V_GAP,
                         ),
                     );
                 }
@@ -226,7 +240,10 @@ fn compute_nodes_layout_hashmap(
                 let col = (i % max_per_row) as f32;
                 nodes_hashmap.insert(
                     (*id).clone(),
-                    (constants::DEFAULT_NODE_ORIGIN_X + col * sizing::LAYOUT_H_GAP, orphan_y + row * sizing::LAYOUT_V_GAP),
+                    (
+                        constants::DEFAULT_NODE_ORIGIN_X + col * sizing::LAYOUT_H_GAP,
+                        orphan_y + row * sizing::LAYOUT_V_GAP,
+                    ),
                 );
             }
         }

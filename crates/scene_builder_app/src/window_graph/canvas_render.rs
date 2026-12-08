@@ -1,17 +1,17 @@
 //! the main entry point for graph canvas UI rendering and interaction handling.
 
-use egui::{Pos2, Rect, Sense, Stroke, Vec2};
-use scene_builder_core::project::scene::Scene;
-use scene_builder_core::project::NanoID;
-use crate::app_prefs::constants;
-use crate::ui_base::colors;
-use crate::ui_base::sizing;
-use super::edge_links::{compute_edge_path, draw_edge_path, dist_to_polyline};
-use super::canvas_bg_mesh::{draw_canvas_bg_mesh_grid};
-use super::graph_structs::{GraphView, GraphAction, backup_graph_snapshot};
+use super::canvas_bg_mesh::draw_canvas_bg_mesh_grid;
+use super::edge_links::{compute_edge_path, dist_to_polyline, draw_edge_path};
+use super::graph_structs::{backup_graph_snapshot, GraphAction, GraphView};
 use super::node_header_buttons::NodeHeaderButton;
 use super::nodes_draw::{draw_graph_node, on_node_border};
 use super::nodes_layout::{ensure_graph_node, get_nodes_layout_hashmap};
+use crate::app_prefs::constants;
+use crate::ui_base::colors;
+use crate::ui_base::sizing;
+use egui::{Pos2, Rect, Sense, Stroke, Vec2};
+use scene_builder_core::definitions::NanoID;
+use scene_builder_core::package::project::scene::Scene;
 
 /// Run the graph canvas UI (grid, edges, nodes, input) and return the resulting action.
 pub(crate) fn render_graph_canvas_ui(
@@ -46,7 +46,7 @@ pub(crate) fn render_graph_canvas_ui(
 
     let hover_pos = response.hover_pos();
     let pointer_pos = response.interact_pointer_pos();
-    
+
     // Compute screen-space rectangles for all nodes (for hit testing)
     let node_rects: Vec<(NanoID, Rect)> = scene
         .stages
@@ -54,7 +54,10 @@ pub(crate) fn render_graph_canvas_ui(
         .filter_map(|s| {
             nodes_hashmap.get(&s.id).map(|p| {
                 let tl = view.world_to_screen(rect, *p);
-                let br = view.world_to_screen(rect, *p + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H));
+                let br = view.world_to_screen(
+                    rect,
+                    *p + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H),
+                );
                 (s.id.clone(), Rect::from_min_max(tl, br))
             })
         })
@@ -72,10 +75,22 @@ pub(crate) fn render_graph_canvas_ui(
     // Edge rendering
     let edge_color = palette.graph.edge;
     let bidir_color = palette.graph.bidir_edge;
-    let edge_stroke = Stroke::new(constants::EDGE_STROKE_BASE *
-        view.zoom.clamp(constants::EDGE_STROKE_ZOOM_MIN, constants::EDGE_STROKE_ZOOM_MAX), edge_color);
-    let bidir_stroke = Stroke::new(constants::BIDIR_EDGE_STROKE_BASE *
-        view.zoom.clamp(constants::EDGE_STROKE_ZOOM_MIN, constants::EDGE_STROKE_ZOOM_MAX), bidir_color);
+    let edge_stroke = Stroke::new(
+        constants::EDGE_STROKE_BASE
+            * view.zoom.clamp(
+                constants::EDGE_STROKE_ZOOM_MIN,
+                constants::EDGE_STROKE_ZOOM_MAX,
+            ),
+        edge_color,
+    );
+    let bidir_stroke = Stroke::new(
+        constants::BIDIR_EDGE_STROKE_BASE
+            * view.zoom.clamp(
+                constants::EDGE_STROKE_ZOOM_MIN,
+                constants::EDGE_STROKE_ZOOM_MAX,
+            ),
+        bidir_color,
+    );
     let mut edge_paths: Vec<(NanoID, NanoID, Vec<Pos2>)> = Vec::new();
 
     for (id, node) in &scene.graph {
@@ -93,12 +108,19 @@ pub(crate) fn render_graph_canvas_ui(
                 .is_some_and(|back| back.dest.iter().any(|d| d == id));
             let stroke = if is_bidir { bidir_stroke } else { edge_stroke };
             let fan_offset = if sibling_count > 1 {
-                let spacing = (sizing::EDGE_FAN_BASE_SPACING / (sibling_count as f32).sqrt()).max(sizing::EDGE_FAN_MIN_SPACING);
+                let spacing = (sizing::EDGE_FAN_BASE_SPACING / (sibling_count as f32).sqrt())
+                    .max(sizing::EDGE_FAN_MIN_SPACING);
                 (sib_idx as f32 - (sibling_count as f32 - 1.0) * 0.5) * spacing
             } else {
                 0.0
             };
-            let path = compute_edge_path(|r, p| view.world_to_screen(r, p), rect, from, to, fan_offset);
+            let path = compute_edge_path(
+                |r, p| view.world_to_screen(r, p),
+                rect,
+                from,
+                to,
+                fan_offset,
+            );
             draw_edge_path(&painter, &path, stroke, view.zoom);
             edge_paths.push((id.clone(), dest.clone(), path));
         }
@@ -149,7 +171,10 @@ pub(crate) fn render_graph_canvas_ui(
         };
         let node_rect = {
             let tl = view.world_to_screen(rect, pos);
-            let br = view.world_to_screen(rect, pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H));
+            let br = view.world_to_screen(
+                rect,
+                pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H),
+            );
             Rect::from_min_max(tl, br)
         };
         // Skip nodes that are way off-screen (with some margin for edges/selection)
@@ -168,9 +193,7 @@ pub(crate) fn render_graph_canvas_ui(
             .get(&stage.id)
             .map(|n| n.dest.len() > 1)
             .unwrap_or(false);
-        let hovered = hover_pos
-            .map(|p| node_rect.contains(p))
-            .unwrap_or(false);
+        let hovered = hover_pos.map(|p| node_rect.contains(p)).unwrap_or(false);
 
         let buttons = draw_graph_node(
             ui,

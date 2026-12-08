@@ -1,17 +1,14 @@
-use egui::{Button, Context};
-use scene_builder_core::project::package::ExportKind;
+use super::app_base::{PendingAction, SceneBuilderApp};
 use crate::app_prefs::constants;
 use crate::ui_base::theme::ThemePref;
-use super::app_base::{PendingAction, SceneBuilderApp};
+use egui::{Button, Context};
+use scene_builder_core::package::ExportKind;
 
 impl SceneBuilderApp {
     pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui, ctx: &Context) {
         egui::menu::bar(ui, |ui| {
             ui.menu_button("File", |ui| {
-                if ui
-                    .add(Button::new("New").shortcut_text("Ctrl+N"))
-                    .clicked()
-                {
+                if ui.add(Button::new("New").shortcut_text("Ctrl+N")).clicked() {
                     self.request_if_clean(PendingAction::New);
                     ui.close_menu();
                 }
@@ -73,10 +70,6 @@ impl SceneBuilderApp {
                 }
             });
             ui.menu_button("Tools", |ui| {
-                if ui.button("Enrich SLAnim…").clicked() {
-                    self.spawn_enrich_slanim();
-                    ui.close_menu();
-                }
                 if ui.button("Enrich FNIS…").clicked() {
                     self.spawn_enrich_fnis();
                     ui.close_menu();

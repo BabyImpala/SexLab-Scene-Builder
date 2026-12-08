@@ -7,8 +7,8 @@
 //! - [`left_rail()`] — slim vertical strip shown in place of a collapsed left panel
 //! - [`chevron_button()`] — small square prev/next style button
 
-use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use crate::ui_base::{colors, sizing};
+use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Chevron {
@@ -52,7 +52,12 @@ pub fn paint_rail_header(
     }
     let mid_y = rect.center().y;
     let accent_or = |normal: Color32| if hot { pal.accent } else { normal };
-    paint_chevron(painter, Pos2::new(rect.left() + sizing::RAIL_CHEVRON_OFFSET, mid_y), dir, accent_or(pal.text_muted));
+    paint_chevron(
+        painter,
+        Pos2::new(rect.left() + sizing::RAIL_CHEVRON_OFFSET, mid_y),
+        dir,
+        accent_or(pal.text_muted),
+    );
     let text_rect = painter.text(
         Pos2::new(rect.left() + sizing::RAIL_TITLE_X, mid_y),
         Align2::LEFT_CENTER,
@@ -84,7 +89,10 @@ pub fn paint_rail_header(
 
 /// Collapsed bottom panel: chevron, title and a count badge. Returns true when clicked.
 pub fn bottom_rail(ui: &mut egui::Ui, title: &str, count: usize) -> bool {
-    let size = Vec2::new(ui.available_width(), ui.available_height().max(sizing::COLLAPSE_BTN_H));
+    let size = Vec2::new(
+        ui.available_width(),
+        ui.available_height().max(sizing::COLLAPSE_BTN_H),
+    );
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
@@ -130,7 +138,10 @@ fn side_rail(ui: &mut egui::Ui, title: &str, chevron: Chevron) -> bool {
             col,
         );
         // Rotating 90° clockwise about the galley's top-left: text runs down, its height extends left.
-        let pos = Pos2::new(cx + galley.size().y / 2.0, rect.top() + sizing::RAIL_SIDE_TITLE_Y);
+        let pos = Pos2::new(
+            cx + galley.size().y / 2.0,
+            rect.top() + sizing::RAIL_SIDE_TITLE_Y,
+        );
         painter.add(
             egui::epaint::TextShape::new(pos, galley, col).with_angle(std::f32::consts::FRAC_PI_2),
         );
@@ -141,11 +152,21 @@ fn side_rail(ui: &mut egui::Ui, title: &str, chevron: Chevron) -> bool {
 /// Small square button with a vector chevron (prev / next). Greys out inside a disabled `Ui`.
 pub fn chevron_button(ui: &mut egui::Ui, dir: Chevron) -> egui::Response {
     let side = ui.spacing().interact_size.y;
-    let sense = if ui.is_enabled() { Sense::click() } else { Sense::hover() };
+    let sense = if ui.is_enabled() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), sense);
     if ui.is_rect_visible(rect) {
         let v = ui.style().interact(&resp);
-        ui.painter().rect(rect, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            v.corner_radius,
+            v.weak_bg_fill,
+            v.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
         paint_chevron(ui.painter(), rect.center(), dir, v.fg_stroke.color);
     }
     resp

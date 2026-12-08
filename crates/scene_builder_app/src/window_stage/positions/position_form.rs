@@ -1,17 +1,17 @@
-use scene_builder_core::project::position::Position;
-use crate::app_prefs::constants;
-use egui::RichText;
-use crate::ui_base::sizing;
-use crate::ui_element::widgets;
-use crate::ui_element::tag_card;
-use crate::ui_element::chip_widgets;
 use super::super::editor_states::StageEditorAction;
+use crate::app_prefs::constants;
+use crate::ui_base::sizing;
+use crate::ui_element::chip_widgets;
+use crate::ui_element::tag_card;
+use crate::ui_element::widgets;
+use egui::RichText;
+use scene_builder_core::package::project::scene::position::Position;
 
 pub(crate) fn render_position_form(
     ui: &mut egui::Ui,
     pos: &mut Position,
     tab: usize,
-    basic_anim: &mut bool,
+    sequenced: &mut bool,
     custom_pos_tags: &mut Vec<String>,
     tag_state: &mut tag_card::TagCardState,
     custom_changed: &mut bool,
@@ -27,7 +27,9 @@ pub(crate) fn render_position_form(
     let sp = ui.spacing().item_spacing.x;
     let sep = sizing::FORM_3COL_SEP_GAP;
     let avail = ui.available_width();
-    let left_w = (avail * sizing::FORM_LEFT_COL_FRAC).floor().max(sizing::FORM_3COL_MIN_W);
+    let left_w = (avail * sizing::FORM_LEFT_COL_FRAC)
+        .floor()
+        .max(sizing::FORM_3COL_MIN_W);
     // left, 3 item spacings, 2 separator gaps, right.
     let right_w = (avail - left_w - sep * 2.0 - sp * 3.0).max(sizing::FORM_3COL_MIN_W);
 
@@ -65,7 +67,7 @@ pub(crate) fn render_position_form(
                     });
                 });
 
-                if !*basic_anim {
+                if *sequenced {
                     let mut remove_at: Option<usize> = None;
                     for i in 1..pos.event.len() {
                         ui.horizontal(|ui| {
@@ -99,25 +101,6 @@ pub(crate) fn render_position_form(
                     }
                 }
 
-
-                // Event name (label inline with the field)
-                ui.horizontal(|ui| {
-                    label_cell(ui, "Event Name", "Any name you want to assign to this animation event. This should be \
-                         unique across the whole pack, but that isn't checked automatically \
-                         it's on you to keep it that way. This is separate from the .hkx \
-                         filename above, which is the actual file on disk.");
-                    widgets::styled_input(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut pos.event_name)
-                                .hint_text(widgets::hint_text(ui, "e.g. MyPack_Vaginal_A1"))
-                                .margin(egui::Margin::symmetric(sizing::TEXT_EDIT_MARGIN_X, sizing::TEXT_EDIT_MARGIN_Y))
-                                .desired_width(ui.available_width()),
-                        );
-                    });
-                });
-
-
-
                 // Anim Object (label inline with the field)
                 ui.horizontal(|ui| {
                     label_cell(ui, "Anim Object", "Editor ID(s) of any XObject to attach for this position. \
@@ -132,9 +115,33 @@ pub(crate) fn render_position_form(
                     });
                 });
 
-                if chip_widgets::circle_chip(ui, pos.climax, "Climax", true).clicked() {
-                    pos.climax = !pos.climax;
-                }
+                ui.horizontal(|ui| {
+                    if chip_widgets::circle_chip(ui, pos.climax, "Climax", true).clicked() {
+                        pos.climax = !pos.climax;
+                    }
+
+                    // Sequenced Stage: lets this position chain several .hkx files (SLSB only).
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let resp = chip_widgets::circle_chip(ui, *sequenced, "Sequenced Stage", true)
+                            .on_hover_text(
+                                "Chain several .hkx files in this stage for this position. \
+                                Only the first event is called by SLP+; the rest follow it automatically \
+                                through Havok, so the stage plays them back to back as one animation.\n\n\
+                                SLSB only: every file gets its own line in the FNIS list. SLAL export \
+                                keeps just the first file, since SLAL has no per-stage chaining.",
+                            );
+                        if resp.clicked() {
+                            if *sequenced {
+                                *sequenced = false;
+                                if let Some(first) = pos.event.first().cloned() {
+                                    pos.event = vec![first];
+                                }
+                            } else {
+                                *sequenced = true;
+                            }
+                        }
+                    });
+                });
 
                 card_gap(ui);
 
@@ -233,7 +240,8 @@ pub(crate) fn render_position_form(
 /// Explanation shown by the Stripping info button. Mirrors how the choice is encoded on export
 /// (one byte per position: Default = 0x80, Everything = 0xFF, Nothing = 0x00, otherwise a
 /// Helmet=1 / Gloves=2 / Boots=4 bit mask).
-const STRIPPING_INFO: &str = "Which of the actors' worn items are removed while this position plays.\n\
+const STRIPPING_INFO: &str =
+    "Which of the actors' worn items are removed while this position plays.\n\
 \n\
 Default: no override - SexLab's normal stripping rules/settings apply.\n\
 Everything: strip all worn items.\n\
@@ -246,7 +254,11 @@ clears the others and the Helmet / Gloves / Boots toggles.";
 
 /// Bold heading label, same size as the other inside-card headings (e.g. Stage Tags).
 fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).strong().color(ui.visuals().strong_text_color()));
+    ui.label(
+        RichText::new(text)
+            .strong()
+            .color(ui.visuals().strong_text_color()),
+    );
 }
 
 /// Gap between two stacked cards/sections (on top of the normal row gap).
@@ -286,7 +298,10 @@ pub(super) fn section_box(
                             enabled,
                             egui::Button::new(RichText::new("Clear all").small()).small(),
                         );
-                        if btn.on_hover_text("Remove every tag applied to this position").clicked() {
+                        if btn
+                            .on_hover_text("Remove every tag applied to this position")
+                            .clicked()
+                        {
                             clear_clicked = true;
                         }
                     });

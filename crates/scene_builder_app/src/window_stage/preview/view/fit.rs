@@ -1,6 +1,6 @@
 //! How to frame the scene, and which bones to draw.
 
-use scene_builder_core::hkx_preview::pose::Skeleton;
+use crate::window_stage::hkx_preview::pose::Skeleton;
 
 use super::camera::V3;
 
@@ -17,8 +17,21 @@ pub struct Fit {
 
 fn is_helper(lower: &str) -> bool {
     [
-        "weapon", "quiver", "shield", "animobject", "camera", "magicnode", "cme ", "wing", "item0",
-        "eyebone", "x_npc", "magiceffects", "skirt", "anus", "belly",
+        "weapon",
+        "quiver",
+        "shield",
+        "animobject",
+        "camera",
+        "magicnode",
+        "cme ",
+        "wing",
+        "item0",
+        "eyebone",
+        "x_npc",
+        "magiceffects",
+        "skirt",
+        "anus",
+        "belly",
     ]
     .iter()
     .any(|k| lower.contains(k))
@@ -31,7 +44,15 @@ impl Fit {
         let hidden: Vec<bool> = lower.iter().map(|n| is_helper(n)).collect();
         let side: Vec<u8> = lower
             .iter()
-            .map(|n| if n.contains(" l ") { 1 } else if n.contains(" r ") { 2 } else { 0 })
+            .map(|n| {
+                if n.contains(" l ") {
+                    1
+                } else if n.contains(" r ") {
+                    2
+                } else {
+                    0
+                }
+            })
             .collect();
 
         let mut vals: [Vec<f32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
@@ -59,8 +80,21 @@ impl Fit {
             lo[axis] = v[(v.len() - 1) * 2 / 100];
             hi[axis] = v[(v.len() - 1) * 98 / 100];
         }
-        let target = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5];
-        let extent = (0..3).map(|a| hi[a] - lo[a]).fold(0.0f32, f32::max).max(0.1);
-        Self { target, extent, floor_z: lo[2], hidden, side }
+        let target = [
+            (lo[0] + hi[0]) * 0.5,
+            (lo[1] + hi[1]) * 0.5,
+            (lo[2] + hi[2]) * 0.5,
+        ];
+        let extent = (0..3)
+            .map(|a| hi[a] - lo[a])
+            .fold(0.0f32, f32::max)
+            .max(0.1);
+        Self {
+            target,
+            extent,
+            floor_z: lo[2],
+            hidden,
+            side,
+        }
     }
 }

@@ -67,7 +67,10 @@ pub(crate) fn draw_node_status_icon(
         NodeStatusIcon::Fixed => {
             let stroke = Stroke::new((s * 0.22).max(1.5), color);
             painter.line_segment(
-                [Pos2::new(c.x - s * 0.7, c.y), Pos2::new(c.x + s * 0.35, c.y)],
+                [
+                    Pos2::new(c.x - s * 0.7, c.y),
+                    Pos2::new(c.x + s * 0.35, c.y),
+                ],
                 stroke,
             );
             painter.add(egui::Shape::convex_polygon(
@@ -93,12 +96,7 @@ pub(crate) fn draw_node_status_icon(
 // ─── Private Helpers ──────────────────────────────────────────────
 
 /// Heart from two circles + a triangle (all convex)
-fn draw_heart_icon(
-    painter: &egui::Painter,
-    c: Pos2,
-    s: f32,
-    color: Color32
-) {
+fn draw_heart_icon(painter: &egui::Painter, c: Pos2, s: f32, color: Color32) {
     let r = s * 0.48;
     let lobe_y = c.y - r * 0.22;
     painter.circle_filled(Pos2::new(c.x - r * 0.55, lobe_y), r, color);

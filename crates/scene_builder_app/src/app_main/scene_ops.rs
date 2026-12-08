@@ -1,12 +1,12 @@
-use egui::Context;
-use scene_builder_core::project::define::Node as GraphNode;
-use scene_builder_core::project::NanoID;
-use scene_builder_core::project::scene::Scene;
-use scene_builder_core::project::stage::Stage;
+use super::app_base::SceneBuilderApp;
 use crate::app_prefs::constants;
 use crate::ui_element::toasts::ToastKind;
 use crate::window_graph::nodes_layout;
-use super::app_base::SceneBuilderApp;
+use egui::Context;
+use scene_builder_core::definitions::NanoID;
+use scene_builder_core::definitions::Node as GraphNode;
+use scene_builder_core::package::project::scene::stage::Stage;
+use scene_builder_core::package::project::scene::Scene;
 
 impl SceneBuilderApp {
     pub(crate) fn add_blank_scene(&mut self) {
@@ -60,7 +60,9 @@ impl SceneBuilderApp {
         gv.selected = None;
         gv.request_fit();
         if let Some(scene) = self.package.get_scene_mut(&id) {
-            if nodes_layout::nodes_hashmap_all_stacked(scene) || nodes_layout::nodes_hashmap_all_origin(scene) {
+            if nodes_layout::nodes_hashmap_all_stacked(scene)
+                || nodes_layout::nodes_hashmap_all_origin(scene)
+            {
                 nodes_layout::arrange_all_graph_nodes(scene, None);
             }
         }
@@ -201,8 +203,16 @@ impl SceneBuilderApp {
         let (x, y) = scene
             .graph
             .get(stage_id)
-            .map(|n| (n.x + constants::DEFAULT_NODE_ORIGIN_X, n.y + constants::DEFAULT_NODE_ORIGIN_Y))
-            .unwrap_or((constants::DEFAULT_NODE_ORIGIN_X, constants::DEFAULT_NODE_ORIGIN_Y));
+            .map(|n| {
+                (
+                    n.x + constants::DEFAULT_NODE_ORIGIN_X,
+                    n.y + constants::DEFAULT_NODE_ORIGIN_Y,
+                )
+            })
+            .unwrap_or((
+                constants::DEFAULT_NODE_ORIGIN_X,
+                constants::DEFAULT_NODE_ORIGIN_Y,
+            ));
         Self::graph_view(&mut self.graph_views, scene_id).push_undo(scene);
         scene.graph.insert(
             new_id.clone(),

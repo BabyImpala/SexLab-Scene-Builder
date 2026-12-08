@@ -1,15 +1,11 @@
 //! Chip-style selection widgets for the position cards.
 
-use scene_builder_core::project::define::Sex;
-use crate::app_prefs::constants;
 use super::chip_widgets;
+use crate::app_prefs::constants;
+use scene_builder_core::definitions::Sex;
 
 /// Male/Female/Futa independent toggles
-pub fn sex_checkboxes(
-    ui: &mut egui::Ui,
-    sex: &mut Sex,
-    futa_enabled: bool,
-) -> bool {
+pub fn sex_checkboxes(ui: &mut egui::Ui, sex: &mut Sex, futa_enabled: bool) -> bool {
     let mut changed = false;
     if chip_widgets::circle_chip(ui, sex.male, "Male", true).clicked() {
         sex.male = !sex.male;

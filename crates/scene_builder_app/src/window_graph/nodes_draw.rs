@@ -1,12 +1,11 @@
 //! Node card rendering for the graph canvas.
 
-use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
-use scene_builder_core::project::stage::Stage;
-use crate::app_prefs::constants;
+use super::node_header_buttons::{draw_node_header_buttons, NodeHeaderButton};
+use super::node_status_icons::{draw_node_status_icon, NodeStatusIcon};
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
-use super::node_header_buttons::{NodeHeaderButton, draw_node_header_buttons};
-use super::node_status_icons::{NodeStatusIcon, draw_node_status_icon};
+use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
+use scene_builder_core::package::project::scene::stage::Stage;
 
 /// Draw a stage node card and return header button rects.
 ///
@@ -37,12 +36,7 @@ pub(crate) fn draw_graph_node(
     let fixed_len = stage.extra.fixed_len;
     let missing_nav = is_branching && stage.extra.nav_text.trim().is_empty();
 
-    // Only short fixed-length stages get a tint (pink); longer ones use the normal node colour.
-    let fill = if fixed_len > 0.0 && fixed_len < constants::FIXED_LEN_SHORT_THRESHOLD {
-        colors::FIXED_LEN_PINK
-    } else {
-        colors::GRAPH_NODE_BG
-    };
+    let fill = colors::GRAPH_NODE_BG;
 
     // Draw node background with double border
     let border_color = if is_root {
@@ -91,19 +85,39 @@ pub(crate) fn draw_graph_node(
     // Status icons in header
     let mut status: Vec<(NodeStatusIcon, Color32, &str)> = Vec::new();
     if is_root {
-        status.push((NodeStatusIcon::Start, colors::EXTRA_DARK_GREEN, "Root/Start Stage"));
+        status.push((
+            NodeStatusIcon::Start,
+            colors::EXTRA_DARK_GREEN,
+            "Root/Start Stage",
+        ));
     }
     if is_sink {
-        status.push((NodeStatusIcon::End, colors::EXTRA_DARK_PURPLE, "Sink/End Stage"));
+        status.push((
+            NodeStatusIcon::End,
+            colors::EXTRA_DARK_PURPLE,
+            "Sink/End Stage",
+        ));
     }
     if missing_nav {
-        status.push((NodeStatusIcon::Warn, colors::EXTRA_PURE_RED, "Missing navigation text"));
+        status.push((
+            NodeStatusIcon::Warn,
+            colors::EXTRA_PURE_RED,
+            "Missing navigation text",
+        ));
     }
     if has_climax {
-        status.push((NodeStatusIcon::Orgasm, colors::EXTRA_DEEP_PINK, "Orgasm Stage"));
+        status.push((
+            NodeStatusIcon::Orgasm,
+            colors::EXTRA_DEEP_PINK,
+            "Orgasm Stage",
+        ));
     }
     if fixed_len > 0.0 {
-        status.push((NodeStatusIcon::Fixed, colors::EXTRA_CYAN_BLUE, "Fixed Length Stage"));
+        status.push((
+            NodeStatusIcon::Fixed,
+            colors::EXTRA_CYAN_BLUE,
+            "Fixed Length Stage",
+        ));
     }
     let icon_draw = (sizing::NODE_ICON_HIT * z.clamp(0.55, 1.35)).max(14.0);
     let icon_y = node_rect.top() + sizing::NODE_HEADER_H * 0.5 * z;
@@ -172,7 +186,10 @@ pub(crate) fn on_node_border(
     zoom: f32,
 ) -> bool {
     let tl = world_to_screen(rect, pos);
-    let br = world_to_screen(rect, pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H));
+    let br = world_to_screen(
+        rect,
+        pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H),
+    );
     let node_rect = Rect::from_min_max(tl, br);
     let band = (10.0 * zoom).clamp(4.0, 18.0);
     let outer = node_rect.expand(band * 0.5);
@@ -217,12 +234,7 @@ fn fit_name_font(
 }
 
 /// Truncate text with ellipsis to fit within `max_w` pixels.
-fn truncate_to_width(
-    painter: &egui::Painter,
-    text: &str,
-    font: &FontId,
-    max_w: f32,
-) -> String {
+fn truncate_to_width(painter: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
     let full_w = painter
         .layout_no_wrap(text.to_string(), font.clone(), Color32::BLACK)
         .size()

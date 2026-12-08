@@ -40,7 +40,9 @@ pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> Sta
         );
         switch_to = ui
             .scope_builder(
-                egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 |ui| stage_switcher(ui, state),
             )
             .inner;
@@ -73,11 +75,26 @@ pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> Sta
 fn stage_switcher(ui: &mut egui::Ui, state: &StageEditorState) -> Option<usize> {
     const DIRTY_TIP: &str = "Save or close (discard) your changes before switching stages";
     let n = state.stage_list.len();
-    let label = |i: usize, name: &str| format!("{}. {}", i + 1, if name.is_empty() { "(unnamed)" } else { name });
-    let current = state.stage_list.iter().position(|(id, _)| *id == state.draft.id);
+    let label = |i: usize, name: &str| {
+        format!(
+            "{}. {}",
+            i + 1,
+            if name.is_empty() { "(unnamed)" } else { name }
+        )
+    };
+    let current = state
+        .stage_list
+        .iter()
+        .position(|(id, _)| *id == state.draft.id);
     let shown = label(current.unwrap_or(0), &state.draft.name);
     let dirty = state.can_undo();
-    let tip = |r: egui::Response| if dirty { r.on_disabled_hover_text(DIRTY_TIP) } else { r };
+    let tip = |r: egui::Response| {
+        if dirty {
+            r.on_disabled_hover_text(DIRTY_TIP)
+        } else {
+            r
+        }
+    };
     let mut picked = None;
     ui.add_enabled_ui(n > 1 && !dirty, |ui| {
         let prev = chevron_button(ui, Chevron::Left);
@@ -89,7 +106,11 @@ fn stage_switcher(ui: &mut egui::Ui, state: &StageEditorState) -> Option<usize> 
             .width(sizing::SE_STAGE_SWITCHER_W)
             .show_ui(ui, |ui| {
                 for (i, (_, name)) in state.stage_list.iter().enumerate() {
-                    if ui.selectable_label(current == Some(i), label(i, name)).clicked() && current != Some(i) {
+                    if ui
+                        .selectable_label(current == Some(i), label(i, name))
+                        .clicked()
+                        && current != Some(i)
+                    {
                         picked = Some(i);
                     }
                 }
@@ -152,7 +173,10 @@ fn nav_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
             TextEdit::singleline(&mut state.draft.extra.nav_text)
                 .id_salt(("stage_nav", state.draft.id.0.as_str()))
                 .hint_text(hint)
-                .margin(egui::Margin::symmetric(sizing::TEXT_EDIT_MARGIN_X, sizing::TEXT_EDIT_MARGIN_Y))
+                .margin(egui::Margin::symmetric(
+                    sizing::TEXT_EDIT_MARGIN_X,
+                    sizing::TEXT_EDIT_MARGIN_Y,
+                ))
                 .char_limit(constants::NAV_TEXT_CHAR_LIMIT)
                 .desired_width(ui.available_width())
                 .show(ui)
@@ -174,19 +198,27 @@ fn length_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
         // Seconds in the UI, milliseconds in the data. Same slider style as the Scale control.
         let mut secs = (state.draft.extra.fixed_len / 1000.0) as f64;
         let reserve = sizing::FURN_OFFSET_VALUE_BOX_W + ui.spacing().item_spacing.x;
-        ui.spacing_mut().slider_width = (ui.available_width() - reserve).max(sizing::FURN_OFFSET_SLIDER_MIN_W);
+        ui.spacing_mut().slider_width =
+            (ui.available_width() - reserve).max(sizing::FURN_OFFSET_SLIDER_MIN_W);
         let slider = egui::Slider::new(&mut secs, 0.0..=20.0)
             .step_by(0.1)
             .clamping(egui::SliderClamping::Never)
             .custom_formatter(|v, _| {
-                if v <= 0.0 { "off".to_string() } else { format!("{v:.1} s") }
+                if v <= 0.0 {
+                    "off".to_string()
+                } else {
+                    format!("{v:.1} s")
+                }
             })
             .custom_parser(|t| {
                 let t = t.trim();
                 if t.eq_ignore_ascii_case("off") {
                     return Some(0.0);
                 }
-                t.trim_end_matches(|c: char| c == 's' || c == 'S').trim().parse::<f64>().ok()
+                t.trim_end_matches(|c: char| c == 's' || c == 'S')
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
             });
         if widgets::line_slider(ui, slider).changed() {
             state.draft.extra.fixed_len = (secs.max(0.0) * 1000.0).round() as f32;
@@ -226,10 +258,7 @@ pub(crate) fn sound_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
                     state.draft.extra.sound.clear();
                 }
                 if ui
-                    .selectable_label(
-                        state.draft.extra.sound.eq_ignore_ascii_case("none"),
-                        "None",
-                    )
+                    .selectable_label(state.draft.extra.sound.eq_ignore_ascii_case("none"), "None")
                     .clicked()
                 {
                     state.draft.extra.sound = "none".to_string();

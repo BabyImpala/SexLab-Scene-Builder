@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use scene_builder_core::hkx_preview::{decode::clip::Clip, index::HkxIndex, pose::Skeleton};
+use crate::window_stage::hkx_preview::{decode::clip::Clip, index::HkxIndex, pose::Skeleton};
 
 use super::snapshot::StageSnapshot;
 use super::view::{camera::Camera, fit::Fit};
@@ -78,7 +78,12 @@ impl PreviewState {
         self.actors
             .get(self.active)
             .and_then(of)
-            .or_else(|| self.actors.iter().filter_map(of).fold(None, |m: Option<f32>, d| Some(m.map_or(d, |m| m.max(d)))))
+            .or_else(|| {
+                self.actors
+                    .iter()
+                    .filter_map(of)
+                    .fold(None, |m: Option<f32>, d| Some(m.map_or(d, |m| m.max(d))))
+            })
             .unwrap_or(0.0)
     }
 }

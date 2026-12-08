@@ -1,9 +1,9 @@
 //! Utility layout and input widgets for the theme.
 
-use egui::{Color32, RichText, Stroke};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use egui::{Color32, RichText, Stroke};
 
 /// Pin the current UI to the parent's allocated width (avoids Frame/ScrollArea shrink-wrap).
 pub fn assert_fill_width(ui: &mut egui::Ui) {
@@ -30,7 +30,11 @@ pub fn draw_info_button(ui: &mut egui::Ui, tip: &str) {
 /// Two equal columns separated by `gap`. Plain `ui.columns` uses the item spacing as the gap, and
 /// widening that would also widen every label-to-field gap inside the columns, so it is widened
 /// for the split only and restored inside each column.
-pub fn columns_with_gap<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut [egui::Ui]) -> R) -> R {
+pub fn columns_with_gap<R>(
+    ui: &mut egui::Ui,
+    gap: f32,
+    add: impl FnOnce(&mut [egui::Ui]) -> R,
+) -> R {
     let inner = ui.spacing().item_spacing.x;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -48,7 +52,10 @@ pub fn columns_with_gap<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut [e
 /// Set `ui.spacing_mut().slider_width` before calling to control the rail length.
 pub fn line_slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
     ui.scope(|ui| {
-        let faded = ui.visuals().text_color().gamma_multiply(sizing::SLIDER_RAIL_FADE);
+        let faded = ui
+            .visuals()
+            .text_color()
+            .gamma_multiply(sizing::SLIDER_RAIL_FADE);
         ui.spacing_mut().slider_rail_height = sizing::SLIDER_RAIL_H;
         // The rail is drawn with `widgets.inactive.bg_fill`; only this slider is affected.
         ui.visuals_mut().widgets.inactive.bg_fill = faded;
@@ -77,9 +84,11 @@ pub(crate) fn draw_section_card(
     ui.set_max_width(w);
     let stroke = Stroke::new(
         1.0_f32,
-        accent.gamma_multiply(
-            if is_dark { constants::SECTION_CARD_GAMMA_DARK } else { constants::SECTION_CARD_GAMMA_LIGHT }
-        ),
+        accent.gamma_multiply(if is_dark {
+            constants::SECTION_CARD_GAMMA_DARK
+        } else {
+            constants::SECTION_CARD_GAMMA_LIGHT
+        }),
     );
     egui::Frame::new()
         .fill(fill)
@@ -118,7 +127,11 @@ pub fn styled_input<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) 
 }
 
 /// Label whose explanation shows instantly on hover (no separate "Info" button).
-pub fn info_label(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, tip: &str) -> egui::Response {
+pub fn info_label(
+    ui: &mut egui::Ui,
+    text: impl Into<egui::WidgetText>,
+    tip: &str,
+) -> egui::Response {
     let resp = ui
         .add(egui::Label::new(text).sense(egui::Sense::hover()))
         .on_hover_cursor(egui::CursorIcon::Help);

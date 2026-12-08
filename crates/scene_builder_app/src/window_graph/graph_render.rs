@@ -1,12 +1,12 @@
 //! Houses the main UI util and render functions for the GraphView.
 
-use egui::{Rect, Pos2, Vec2};
-use scene_builder_core::project::scene::Scene;
+use super::canvas_render;
+use super::graph_structs::{backup_graph_snapshot, restore_graph_snapshot, GraphAction, GraphView};
+use super::nodes_layout::{get_nodes_bound_rect, get_nodes_layout_hashmap};
 use crate::app_prefs::constants;
 use crate::window_graph::graph_toolbar;
-use super::canvas_render;
-use super::graph_structs::{GraphView, GraphAction, backup_graph_snapshot, restore_graph_snapshot};
-use super::nodes_layout::{get_nodes_layout_hashmap, get_nodes_bound_rect};
+use egui::{Pos2, Rect, Vec2};
+use scene_builder_core::package::project::scene::Scene;
 
 impl GraphView {
     /// Push current state onto the undo stack (clears redo).
@@ -85,9 +85,10 @@ impl GraphView {
         let avail_w = (rect.width() - pad * 2.0).max(1.0);
         let avail_h = (rect.height() - pad * 2.0).max(1.0);
         // Zoom so content fills the canvas.
-        self.zoom = (avail_w / content_w)
-            .min(avail_h / content_h)
-            .clamp(constants::ZOOM_MIN, constants::ZOOM_MAX.min(constants::FIT_VIEW_MAX_ZOOM));
+        self.zoom = (avail_w / content_w).min(avail_h / content_h).clamp(
+            constants::ZOOM_MIN,
+            constants::ZOOM_MAX.min(constants::FIT_VIEW_MAX_ZOOM),
+        );
         self.pan = -bounds.center().to_vec2();
     }
 

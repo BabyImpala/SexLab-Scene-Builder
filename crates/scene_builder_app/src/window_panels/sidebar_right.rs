@@ -1,14 +1,14 @@
-use crate::app_main::app_base::SceneBuilderApp;
 use crate::app_define::furniture_types::{furniture_label, FURNITURE_GROUPS};
+use crate::app_main::app_base::SceneBuilderApp;
 use crate::app_prefs::constants;
 use crate::ui_base::sizing;
-use crate::ui_element::widgets;
 use crate::ui_element::chip_widgets;
-use crate::ui_element::tag_card;
 use crate::ui_element::panel_collapse::{self, Chevron};
+use crate::ui_element::tag_card;
 use crate::ui_element::toasts::ToastKind;
+use crate::ui_element::widgets;
 use egui::RichText;
-use scene_builder_core::project::NanoID;
+use scene_builder_core::definitions::NanoID;
 
 impl SceneBuilderApp {
     /// Right column: Scene Tags (content only — the furniture sub-panel
@@ -29,7 +29,11 @@ impl SceneBuilderApp {
             egui::vec2(ui.available_width(), header_h),
         );
         let header_resp = ui
-            .interact(header_rect, ui.id().with("scene_tags_header"), egui::Sense::click())
+            .interact(
+                header_rect,
+                ui.id().with("scene_tags_header"),
+                egui::Sense::click(),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let title_right = panel_collapse::paint_rail_header(
             ui,
@@ -60,8 +64,14 @@ impl SceneBuilderApp {
                     .package
                     .get_scene_mut(&scene_id)
                     .is_some_and(|scene| !scene.tags.is_empty());
-                let btn = ui.add_enabled(has_tags, egui::Button::new(RichText::new("Clear all").small()).small());
-                if btn.on_hover_text("Remove every tag applied to this scene").clicked() {
+                let btn = ui.add_enabled(
+                    has_tags,
+                    egui::Button::new(RichText::new("Clear all").small()).small(),
+                );
+                if btn
+                    .on_hover_text("Remove every tag applied to this scene")
+                    .clicked()
+                {
                     if let Some(scene) = self.package.get_scene_mut(&scene_id) {
                         scene.tags.clear();
                     }
@@ -189,9 +199,16 @@ impl SceneBuilderApp {
                     }
                     for group in FURNITURE_GROUPS {
                         ui.add_space(sizing::FURN_GROUP_LABEL_SPACING);
-                        ui.label(RichText::new(group.label).strong().size(sizing::FURN_GROUP_HEADING_FONT_SIZE));
+                        ui.label(
+                            RichText::new(group.label)
+                                .strong()
+                                .size(sizing::FURN_GROUP_HEADING_FONT_SIZE),
+                        );
                         ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FURN_CHIP_SPACING.1);
+                            ui.spacing_mut().item_spacing = egui::vec2(
+                                sizing::FURN_CHIP_SPACING.0,
+                                sizing::FURN_CHIP_SPACING.1,
+                            );
                             for (label, value) in group.options {
                                 let mut on = furniture.furni_types.iter().any(|t| t == value);
                                 if chip_widgets::circle_chip(ui, on, *label, true).clicked() {
@@ -226,7 +243,11 @@ impl SceneBuilderApp {
                 );
                 let offset = &mut furniture.offset;
                 let r = constants::FURNITURE_OFFSET_RANGE;
-                let mut offset_field = |ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>, clamp: bool| {
+                let mut offset_field = |ui: &mut egui::Ui,
+                                        label: &str,
+                                        value: &mut f32,
+                                        range: std::ops::RangeInclusive<f32>,
+                                        clamp: bool| {
                     ui.horizontal(|ui| {
                         ui.label(label);
                         let reserve = sizing::FURN_OFFSET_VALUE_BOX_W + ui.spacing().item_spacing.x;
@@ -243,7 +264,11 @@ impl SceneBuilderApp {
                     });
                 };
                 // Rotation is stored as 0..360 but edited as -180..=180 (shortest direction).
-                let mut rot = if offset.r > 180.0 { offset.r - 360.0 } else { offset.r };
+                let mut rot = if offset.r > 180.0 {
+                    offset.r - 360.0
+                } else {
+                    offset.r
+                };
                 let mut rot_changed = false;
                 ui.columns(2, |cols| {
                     offset_field(&mut cols[0], "X", &mut offset.x, -r..=r, false);
@@ -262,10 +287,12 @@ impl SceneBuilderApp {
 
             ui.add_space(sizing::FURN_FLAGS_SPACING);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(sizing::FURN_FLAGS_ITEM_SPACING.0, sizing::FURN_FLAGS_ITEM_SPACING.1);
+                ui.spacing_mut().item_spacing = egui::vec2(
+                    sizing::FURN_FLAGS_ITEM_SPACING.0,
+                    sizing::FURN_FLAGS_ITEM_SPACING.1,
+                );
                 let mut allow_bed = furniture.allow_bed;
-                if chip_widgets::circle_chip(ui, allow_bed, "Allow Bed", none_selected)
-                    .clicked()
+                if chip_widgets::circle_chip(ui, allow_bed, "Allow Bed", none_selected).clicked()
                     && none_selected
                 {
                     allow_bed = !allow_bed;

@@ -1,12 +1,12 @@
 //! Toolbar for the graph canvas (undo/redo, view, arrange, lock, zoom, clear).
 
-use egui::{Button, RichText};
-use scene_builder_core::project::scene::Scene;
+use super::graph_structs::{GraphAction, GraphView};
+use super::graph_toolbar_icons::{toolbar_icon_button, GraphToolbarIcon};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
-use super::graph_structs::{GraphView, GraphAction};
-use super::graph_toolbar_icons::{GraphToolbarIcon, toolbar_icon_button};
+use egui::{Button, RichText};
+use scene_builder_core::package::project::scene::Scene;
 
 /// Graph canvas toolbar: Undo . Redo \| Center . Fit . Arrange . Lock \| ZoomIn . ZoomOut \| Clear.
 pub(crate) fn render_graph_toolbar_ui(
@@ -52,8 +52,9 @@ pub(crate) fn render_graph_toolbar_ui(
             view.center_view(scene);
         }
         if toolbar_icon_button(ui, GraphToolbarIcon::FitNodes, "Fit to screen").clicked() {
-            if (view.last_canvas_rect.width() >= constants::TOOLBAR_FIT_MIN_CANVAS) &&
-                (view.last_canvas_rect.height() >= constants::TOOLBAR_FIT_MIN_CANVAS) {
+            if (view.last_canvas_rect.width() >= constants::TOOLBAR_FIT_MIN_CANVAS)
+                && (view.last_canvas_rect.height() >= constants::TOOLBAR_FIT_MIN_CANVAS)
+            {
                 view.fit_view(view.last_canvas_rect, scene);
             } else {
                 view.request_fit();

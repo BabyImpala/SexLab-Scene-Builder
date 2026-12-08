@@ -4,7 +4,7 @@
 //! Holds the stage-level Sound (SLAL) row at the top, then a "Positions" card with the same tab strip as the main Positions card (they share
 //! `state.active_tab`) and the SLAL-only variables of the selected position.
 
-use scene_builder_core::project::position::Position;
+use scene_builder_core::package::project::scene::position::Position;
 
 use crate::ui_base::sizing;
 use crate::ui_element::{chip_widgets, widgets};
@@ -17,14 +17,15 @@ use super::positions_section::tabbed_positions;
 /// Body of the collapsible "SLAL Compatibility" card.
 pub(crate) fn render_slal_section(ui: &mut egui::Ui, state: &mut StageEditorState) {
     // Stage-level SLAL setting first, in the left half so it lines up with the grid below.
-    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| header::sound_row(&mut cols[0], state));
+    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
+        header::sound_row(&mut cols[0], state)
+    });
     ui.add_space(sizing::FORM_CARD_GAP);
 
     section_box(ui, "Positions", Some(POSITIONS_INFO), false, None, |ui| {
         tabbed_positions(ui, state, |ui, state, tab| {
-            let basic = &mut state.basic_anim[tab];
             let pos = &mut state.draft.positions[tab];
-            slal_position_form(ui, pos, tab, basic);
+            slal_position_form(ui, pos, tab);
         });
     });
 }
@@ -33,40 +34,46 @@ const POSITIONS_INFO: &str = "Variables that only SLAL understands, set per posi
 position with the tabs, same as in the Positions card above.";
 
 /// Two aligned rows of two columns:
-///   row 1: Animation Type | Add Cum
-///   row 2: SOS Angle slider | Open Mouth / Strap-on / Silent toggles
-fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize, basic_anim: &mut bool) {
+///   row 1: Add Cum | SOS Angle slider
+///   row 2: Open Mouth / Strap-on / Silent toggles
+fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
     widgets::assert_fill_width(ui);
     ui.spacing_mut().item_spacing.y = sizing::FORM_ROW_GAP;
 
+    // Event Name (label inline with the field)
+    ui.horizontal(|ui| {
+        label_cell(
+            ui,
+            "Event Name",
+            "Only used for SLAL export/import. If every position in \
+             the scene has a unique Event Name, SLAL export uses these as the stage ids \
+             instead of the .hkx filename; leave it blank otherwise. Not read by the native \
+             SLSB/FNIS writer or the behavior generator.",
+        );
+        widgets::styled_input(ui, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut pos.event_name)
+                    .hint_text(widgets::hint_text(ui, "e.g. MyPack_Vaginal_A1"))
+                    .margin(egui::Margin::symmetric(
+                        sizing::TEXT_EDIT_MARGIN_X,
+                        sizing::TEXT_EDIT_MARGIN_Y,
+                    ))
+                    .desired_width(ui.available_width()),
+            );
+        });
+    });
+
     // ---------------------------------- Row 1 ----------------------------------
     widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
-        // Animation Type (Basic = one HKX file, Sequence = several chained)
-        cols[0].horizontal(|ui| {
-            label_cell(ui, "Animation Type", "Basic: this position plays a single animation (one .hkx file). \
-                 Sequence: several .hkx files are chained one after another.");
-            let current = if *basic_anim { "Basic" } else { "Sequence" };
-            egui::ComboBox::from_id_salt(("anim_type", tab))
-                .width(ui.available_width())
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    if ui.selectable_label(*basic_anim, "Basic").clicked() && !*basic_anim {
-                        *basic_anim = true;
-                        if let Some(first) = pos.event.first().cloned() {
-                            pos.event = vec![first];
-                        }
-                    }
-                    if ui.selectable_label(!*basic_anim, "Sequence").clicked() {
-                        *basic_anim = false;
-                    }
-                });
-        });
-
         // Add Cum
-        cols[1].horizontal(|ui| {
-            label_cell(ui, "Add Cum", "Which acts this position should be treated as having \
+        cols[0].horizontal(|ui| {
+            label_cell(
+                ui,
+                "Add Cum",
+                "Which acts this position should be treated as having \
                  received cum from, for packs that infer this from tags on \
-                 import/export.");
+                 import/export.",
+            );
             const ADD_CUM_OPTIONS: [(i32, &str); 8] = [
                 (0, "None"),
                 (1, "Vaginal"),
@@ -91,13 +98,13 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize, basic_a
                     }
                 });
         });
-    });
-
-    // ---------------------------------- Row 2 ----------------------------------
-    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
         // SOS Angle (same slider style as the offsets)
-        cols[0].horizontal(|ui| {
-            label_cell(ui, "SOS Angle", "Schlong (SOS) angle for this position, from -9 to 9.");
+        cols[1].horizontal(|ui| {
+            label_cell(
+                ui,
+                "SOS Angle",
+                "Schlong (SOS) angle for this position, from -9 to 9.",
+            );
             // Value is a single digit (-9..9): reserve a narrow number box; the rail fills the rest.
             let reserve = sizing::SOS_VALUE_BOX_W + ui.spacing().item_spacing.x;
             ui.spacing_mut().slider_width =
@@ -107,8 +114,11 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize, basic_a
                 pos.schlong = schlong.clamp(-9, 9) as i8;
             }
         });
+    });
 
-        cols[1].horizontal_wrapped(|ui| {
+    // ---------------------------------- Row 2 ----------------------------------
+    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
+        cols[0].horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing =
                 egui::vec2(sizing::FURN_FLAGS_ITEM_SPACING.0, sizing::FORM_ROW_GAP);
             if chip_widgets::circle_chip(ui, pos.open_mouth, "Open Mouth", true).clicked() {

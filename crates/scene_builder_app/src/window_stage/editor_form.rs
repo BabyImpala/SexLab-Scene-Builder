@@ -29,9 +29,8 @@ pub(crate) fn editor_form(
     }
 
     // Ctrl/Cmd+Enter always saves; plain Enter saves unless a multiline has focus.
-    let ctrl_enter = ui.input(|i| {
-        i.key_pressed(Key::Enter) && (i.modifiers.command || i.modifiers.ctrl)
-    });
+    let ctrl_enter =
+        ui.input(|i| i.key_pressed(Key::Enter) && (i.modifiers.command || i.modifiers.ctrl));
     let plain_enter = ui.input(|i| {
         i.key_pressed(Key::Enter)
             && !i.modifiers.shift
@@ -85,17 +84,37 @@ pub(crate) fn editor_form(
                     );
                     ui.add_space(sizing::SE_SECTION_GAP);
                     let pos_accent = ui.visuals().text_color();
-                    widgets::draw_section_card(ui, "Positions", pos_accent, egui::Color32::TRANSPARENT, dark, true, |ui| {
-                        pick_request = positions_section::render_positions_section(ui, state, custom_position_tags);
-                    });
+                    widgets::draw_section_card(
+                        ui,
+                        "Positions",
+                        pos_accent,
+                        egui::Color32::TRANSPARENT,
+                        dark,
+                        true,
+                        |ui| {
+                            pick_request = positions_section::render_positions_section(
+                                ui,
+                                state,
+                                custom_position_tags,
+                            );
+                        },
+                    );
 
                     // SLAL-only settings live at the bottom, collapsed until asked for. The stage id
                     // is mixed into the collapse state so every newly opened stage starts collapsed.
                     ui.add_space(sizing::SE_SECTION_GAP);
                     ui.push_id(state.draft.id.0.clone(), |ui| {
-                        widgets::draw_section_card(ui, "SLAL Compatibility", pos_accent, egui::Color32::TRANSPARENT, dark, false, |ui| {
-                            slal_section::render_slal_section(ui, state);
-                        });
+                        widgets::draw_section_card(
+                            ui,
+                            "SLAL Compatibility",
+                            pos_accent,
+                            egui::Color32::TRANSPARENT,
+                            dark,
+                            false,
+                            |ui| {
+                                slal_section::render_slal_section(ui, state);
+                            },
+                        );
                     });
                 },
             );
@@ -119,8 +138,8 @@ pub(crate) fn editor_form(
     // pushing a new "before" snapshot once enough idle time has passed since the
     // last recorded change.
     if matches!(action, StageEditorAction::None) {
-        let changed = serde_json::to_string(&state.draft).ok()
-            != serde_json::to_string(&prev_draft).ok();
+        let changed =
+            serde_json::to_string(&state.draft).ok() != serde_json::to_string(&prev_draft).ok();
         if changed {
             let now = ui.input(|i| i.time);
             state.record_change_if_idle(prev_draft, now);

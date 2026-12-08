@@ -1,16 +1,22 @@
 //! Drawing the stick figures of all actors (the active one highlighted) and the
 //! messages shown instead when there is nothing to draw yet.
 
+use crate::window_stage::hkx_preview::{pose::Skeleton, sample};
 use egui::{Align2, Color32, FontId, Painter, Sense, Stroke, Ui, Vec2};
-use scene_builder_core::hkx_preview::{pose::Skeleton, sample};
 
 use crate::window_stage::preview::state::{Actor, ActorState, PreviewState, SkelPhase};
 
 use super::camera::{Camera, Projection, V3};
 use super::fit::Fit;
 
-const OTHER_ACTORS: [(u8, u8, u8); 6] =
-    [(120, 200, 140), (210, 170, 100), (170, 140, 220), (220, 130, 160), (110, 200, 215), (205, 205, 110)];
+const OTHER_ACTORS: [(u8, u8, u8); 6] = [
+    (120, 200, 140),
+    (210, 170, 100),
+    (170, 140, 220),
+    (220, 130, 160),
+    (110, 200, 215),
+    (205, 205, 110),
+];
 
 #[derive(Clone, Copy)]
 enum Style {
@@ -20,7 +26,15 @@ enum Style {
     Other(Color32),
 }
 
-fn draw_figure(painter: &Painter, proj: &Projection, fit: &Fit, skel: &Skeleton, joints: &[V3], style: Style, neutral: Color32) {
+fn draw_figure(
+    painter: &Painter,
+    proj: &Projection,
+    fit: &Fit,
+    skel: &Skeleton,
+    joints: &[V3],
+    style: Style,
+    neutral: Color32,
+) {
     let (width, radius): (f32, f32) = match style {
         Style::Active => (2.5, 3.0),
         Style::Other(_) => (1.5, 2.0),
@@ -38,8 +52,14 @@ fn draw_figure(painter: &Painter, proj: &Projection, fit: &Fit, skel: &Skeleton,
             },
         };
         let p = parent as isize;
-        if p >= 0 && (p as usize) < joints.len() && !fit.hidden.get(p as usize).copied().unwrap_or(false) {
-            if let (Some(a), Some(b)) = (proj.to_screen(joints[p as usize]), proj.to_screen(joints[i])) {
+        if p >= 0
+            && (p as usize) < joints.len()
+            && !fit.hidden.get(p as usize).copied().unwrap_or(false)
+        {
+            if let (Some(a), Some(b)) = (
+                proj.to_screen(joints[p as usize]),
+                proj.to_screen(joints[i]),
+            ) {
                 painter.line_segment([a, b], Stroke::new(width, color));
             }
         }
@@ -95,7 +115,10 @@ fn draw_scene(
     for (i, a) in actors.iter().enumerate() {
         if let ActorState::Ready(clip) = &a.state {
             if clip.fits(bones) {
-                drawn.push((i, sample::pose(&skel, clip, clip_time(clip.duration, time, looping))));
+                drawn.push((
+                    i,
+                    sample::pose(&skel, clip, clip_time(clip.duration, time, looping)),
+                ));
             }
         }
     }
@@ -114,7 +137,9 @@ fn draw_scene(
             .collect();
         *fit_slot = Some((drawn.len(), Fit::from_poses(&skel, &rest)));
     }
-    let Some((_, fit)) = fit_slot.as_ref() else { return };
+    let Some((_, fit)) = fit_slot.as_ref() else {
+        return;
+    };
 
     let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = resp.rect;
@@ -141,7 +166,10 @@ fn draw_scene(
     let (cx, cy, fz, h) = (fit.target[0], fit.target[1], fit.floor_z, fit.extent);
     for i in -4..=4 {
         let o = i as f32 * h / 4.0;
-        for (a, b) in [([cx + o, cy - h, fz], [cx + o, cy + h, fz]), ([cx - h, cy + o, fz], [cx + h, cy + o, fz])] {
+        for (a, b) in [
+            ([cx + o, cy - h, fz], [cx + o, cy + h, fz]),
+            ([cx - h, cy + o, fz], [cx + h, cy + o, fz]),
+        ] {
             if let (Some(pa), Some(pb)) = (proj.to_screen(a), proj.to_screen(b)) {
                 painter.line_segment([pa, pb], grid);
             }
@@ -152,22 +180,45 @@ fn draw_scene(
     drawn.sort_by_key(|(i, _)| *i == active);
     let neutral = ui.visuals().text_color();
     // The pastel palette vanishes on a light background: darken it and make it more opaque there.
-    let (shade, alpha) = if ui.visuals().dark_mode { (1.0, 170) } else { (0.55, 235) };
+    let (shade, alpha) = if ui.visuals().dark_mode {
+        (1.0, 170)
+    } else {
+        (0.55, 235)
+    };
     for (i, joints) in &drawn {
         let (r, g, b) = OTHER_ACTORS[*i % OTHER_ACTORS.len()];
         let c = |v: u8| (v as f32 * shade) as u8;
-        let style = if *i == active { Style::Active } else { Style::Other(Color32::from_rgba_unmultiplied(c(r), c(g), c(b), alpha)) };
+        let style = if *i == active {
+            Style::Active
+        } else {
+            Style::Other(Color32::from_rgba_unmultiplied(c(r), c(g), c(b), alpha))
+        };
         draw_figure(&painter, &proj, fit, &skel, joints, style, neutral);
     }
     if !drawn.iter().any(|(i, _)| *i == active) {
         let first = status_text(actors, active);
         let at = rect.left_top() + Vec2::splat(8.0);
-        painter.text(at, Align2::LEFT_TOP, first.lines().next().unwrap_or(""), FontId::proportional(12.0), ui.visuals().warn_fg_color);
+        painter.text(
+            at,
+            Align2::LEFT_TOP,
+            first.lines().next().unwrap_or(""),
+            FontId::proportional(12.0),
+            ui.visuals().warn_fg_color,
+        );
     }
 }
 
 pub fn canvas(ui: &mut Ui, st: &mut PreviewState) {
-    let PreviewState { skel, actors, active, time, looping, cam, fit, .. } = st;
+    let PreviewState {
+        skel,
+        actors,
+        active,
+        time,
+        looping,
+        cam,
+        fit,
+        ..
+    } = st;
     match skel {
         SkelPhase::Loading => message(ui, "Loading skeleton\u{2026}"),
         SkelPhase::Need => message(ui, "No skeleton loaded.\nUse 'Load Skeleton' to select skeleton.hkx or skeleton_female.hkx\n(either gender; tested with XPMSSE's skeleton).",),
