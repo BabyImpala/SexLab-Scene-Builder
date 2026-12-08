@@ -1,13 +1,13 @@
 use crate::app_main::app_base::SceneBuilderApp;
 use crate::app_prefs::constants;
+use crate::ui_base::colors;
 use crate::ui_base::sizing;
-use crate::ui_element::widgets;
 use crate::ui_element::chip_sex_flags;
 use crate::ui_element::panel_collapse;
-use crate::ui_base::colors;
+use crate::ui_element::widgets;
 use egui::RichText;
-use scene_builder_core::project::position::Position;
-use scene_builder_core::project::position_info::PositionInfo;
+use scene_builder_core::package::project::scene::position::Position;
+use scene_builder_core::package::project::scene::position_info::PositionInfo;
 
 impl SceneBuilderApp {
     /// Bottom panel: actor slots shared by every stage in the scene.
@@ -25,9 +25,16 @@ impl SceneBuilderApp {
             egui::vec2(ui.available_width(), header_h),
         );
         let header_resp = ui
-            .interact(header_rect, ui.id().with("scene_positions_header"), egui::Sense::click())
+            .interact(
+                header_rect,
+                ui.id().with("scene_positions_header"),
+                egui::Sense::click(),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let count = self.package.get_scene(&scene_id).map_or(0, |s| s.positions.len());
+        let count = self
+            .package
+            .get_scene(&scene_id)
+            .map_or(0, |s| s.positions.len());
         // Highlight only while the pointer is on the header itself, not over Info / Add Position.
         let hot = header_resp.hovered();
         let title_right = panel_collapse::paint_rail_header(
@@ -48,10 +55,9 @@ impl SceneBuilderApp {
                  (as opposed to Stage/Position tags, which can differ per stage).",
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let at_max = self
-                    .package
-                    .get_scene(&scene_id)
-                    .map_or(true, |s| s.positions.len() >= constants::MAX_SCENE_POSITIONS);
+                let at_max = self.package.get_scene(&scene_id).map_or(true, |s| {
+                    s.positions.len() >= constants::MAX_SCENE_POSITIONS
+                });
                 let editor_open = self.stage_editor.is_some();
                 let tip = if editor_open {
                     "Close the stage editor to add a position."
@@ -61,7 +67,10 @@ impl SceneBuilderApp {
                     "Add a position to every stage in this scene."
                 };
                 if ui
-                    .add_enabled(!at_max && !editor_open, egui::Button::new("+ Add Position").small())
+                    .add_enabled(
+                        !at_max && !editor_open,
+                        egui::Button::new("+ Add Position").small(),
+                    )
                     .on_hover_text(tip)
                     .on_disabled_hover_text(tip)
                     .clicked()

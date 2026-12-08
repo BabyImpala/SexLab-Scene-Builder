@@ -1,13 +1,14 @@
-use scene_builder_core::project::define::Stripping;
 use crate::ui_base::sizing;
 use crate::ui_element::chip_widgets;
+use scene_builder_core::definitions::Stripping;
 
 /// Default / Everything / Nothing / Custom.
 /// Custom activates the Helmet / Gloves / Boots sub-checkboxes.
 pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
     let is_custom = !s.default && !s.everything && !s.nothing;
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FORM_ROW_GAP);
+        ui.spacing_mut().item_spacing =
+            egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FORM_ROW_GAP);
         if chip_widgets::circle_chip(ui, s.default, "Default", true).clicked() {
             s.default = true;
             s.everything = false;
@@ -39,7 +40,8 @@ pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
         }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FORM_ROW_GAP);
+        ui.spacing_mut().item_spacing =
+            egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FORM_ROW_GAP);
         if chip_widgets::circle_chip(ui, s.helmet, "Helmet", is_custom).clicked() && is_custom {
             s.helmet = !s.helmet;
         }

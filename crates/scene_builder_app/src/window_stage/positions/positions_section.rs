@@ -1,9 +1,9 @@
-use egui::{pos2, vec2, CornerRadius, Rect, Sense, Stroke, StrokeKind};
+use super::super::editor_states::{StageEditorAction, StageEditorState};
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
-use crate::ui_element::widgets;
 use crate::ui_element::tag_card;
-use super::super::editor_states::{StageEditorAction, StageEditorState};
+use crate::ui_element::widgets;
+use egui::{pos2, vec2, CornerRadius, Rect, Sense, Stroke, StrokeKind};
 
 pub(crate) fn render_positions_section(
     ui: &mut egui::Ui,
@@ -13,16 +13,18 @@ pub(crate) fn render_positions_section(
     tabbed_positions(ui, state, |ui, state, tab| {
         // Ensure we have a tag card state for this tab.
         while state.position_tag_states.len() < state.draft.positions.len() {
-            state.position_tag_states.push(tag_card::TagCardState::default());
+            state
+                .position_tag_states
+                .push(tag_card::TagCardState::default());
         }
-        let basic = &mut state.basic_anim[tab];
+        let sequenced = &mut state.sequenced[tab];
         let pos = &mut state.draft.positions[tab];
         let mut custom_changed = false;
         let pick_request = super::position_form::render_position_form(
             ui,
             pos,
             tab,
-            basic,
+            sequenced,
             custom_pos_tags,
             &mut state.position_tag_states[tab],
             &mut custom_changed,
@@ -55,7 +57,12 @@ pub(crate) fn tabbed_positions<R>(
         let line = ui.visuals().widgets.noninteractive.bg_stroke.color;
         let accent = colors::accent(is_dark);
         let r = sizing::POS_TAB_CONTENT_RADIUS as u8;
-        let tab_radius = CornerRadius { nw: r, ne: r, sw: 0, se: 0 };
+        let tab_radius = CornerRadius {
+            nw: r,
+            ne: r,
+            sw: 0,
+            se: 0,
+        };
 
         let mut select_tab: Option<usize> = None;
         let mut active_rect: Option<Rect> = None;
@@ -70,11 +77,18 @@ pub(crate) fn tabbed_positions<R>(
                 } else {
                     ui.visuals().weak_text_color()
                 };
-                let galley = ui.painter().layout_no_wrap(format!("Position {}", i + 1), font, text_col);
+                let galley =
+                    ui.painter()
+                        .layout_no_wrap(format!("Position {}", i + 1), font, text_col);
                 let w = galley.size().x + 2.0 * sizing::POS_TAB_PAD_X;
-                let (rect, resp) = ui.allocate_exact_size(vec2(w, sizing::POS_TAB_H), Sense::click());
+                let (rect, resp) =
+                    ui.allocate_exact_size(vec2(w, sizing::POS_TAB_H), Sense::click());
 
-                let drop = if active { 0.0 } else { sizing::POS_TAB_INACTIVE_DROP };
+                let drop = if active {
+                    0.0
+                } else {
+                    sizing::POS_TAB_INACTIVE_DROP
+                };
                 // +1 so the tab's bottom edge overlaps the content frame's top border row.
                 let body = Rect::from_min_max(
                     pos2(rect.left(), rect.top() + drop),
@@ -88,14 +102,23 @@ pub(crate) fn tabbed_positions<R>(
                     ui.visuals().widgets.inactive.weak_bg_fill
                 };
                 let stroke_col = if active { accent } else { line };
-                ui.painter().rect(body, tab_radius, fill, Stroke::new(1.0_f32, stroke_col), StrokeKind::Inside);
+                ui.painter().rect(
+                    body,
+                    tab_radius,
+                    fill,
+                    Stroke::new(1.0_f32, stroke_col),
+                    StrokeKind::Inside,
+                );
                 if active {
                     active_rect = Some(body);
                 }
 
                 let cy = rect.top() + drop + (sizing::POS_TAB_H - drop) * 0.5;
                 ui.painter().galley(
-                    pos2(rect.left() + sizing::POS_TAB_PAD_X, cy - galley.size().y * 0.5),
+                    pos2(
+                        rect.left() + sizing::POS_TAB_PAD_X,
+                        cy - galley.size().y * 0.5,
+                    ),
                     galley,
                     text_col,
                 );
@@ -110,7 +133,9 @@ pub(crate) fn tabbed_positions<R>(
             active_rect = None; // repaint next frame with the new active tab
         }
         state.sync_lengths();
-        let tab = state.active_tab.min(state.draft.positions.len().saturating_sub(1));
+        let tab = state
+            .active_tab
+            .min(state.draft.positions.len().saturating_sub(1));
         state.active_tab = tab;
 
         let content_radius = CornerRadius {

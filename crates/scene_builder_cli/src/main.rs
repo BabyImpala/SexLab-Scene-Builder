@@ -1,10 +1,10 @@
+use clap::{Parser, Subcommand};
+use log::Log;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use log::Log;
-use clap::{Parser, Subcommand};
 
-use scene_builder_core::project::behavior_gen;
-use scene_builder_core::project::package::Package;
+use scene_builder_core::behavior_gen;
+use scene_builder_core::package::project::Package;
 
 #[derive(Parser)]
 #[command(
@@ -70,13 +70,9 @@ fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
     let mut out_path = out_dir;
     out_path.push(in_path.file_stem().unwrap());
     out_path.set_extension("slsb.json");
-    println!(
-        "Converting {} to {}",
-        in_path.display(),
-        out_path.display()
-    );
+    println!("Converting {} to {}", in_path.display(), out_path.display());
 
-    let mut project = Package::from_slal(in_path)?;
+    let mut project = Package::parse_slal_json(in_path)?;
     project.write(out_path)
 }
 

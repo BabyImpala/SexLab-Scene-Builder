@@ -1,0 +1,1043 @@
+use super::animlist::AnimLine;
+
+/// A sequenced animation: one `s` line followed by its `+` continuation stages,
+/// or a single `b` line treated as a one-stage sequence.
+pub type SequenceAnim = Vec<AnimLine>;
+
+/// Escape text for Havok XML element bodies / attribute values.
+/// No-op for typical FNIS event names (keeps byte-identical output).
+fn xml_escape(s: &str) -> String {
+    if !s.bytes().any(|b| matches!(b, b'&' | b'<' | b'>' | b'"')) {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+struct IdGen {
+    next: u32,
+}
+
+impl IdGen {
+    fn new() -> Self {
+        Self { next: 1 }
+    }
+
+    fn alloc(&mut self) -> String {
+        let id = self.next;
+        self.next += 1;
+        format!("#{id:04}")
+    }
+}
+
+/// Build hk_2010.2.0-r1 XML for exclusively `b`-line AnimLists.
+///
+/// `fixed_events` must be the 11 race-specific FNIS reserved event names
+/// (indices 0–10); animation events follow at 11+.
+///
+/// Object IDs and emission order follow FNIS for Modders output (black-box):
+/// each anim reserves its state ID first; shared HeadTracking enter/exit are
+/// created lazily on the first non-AO line; AO payloads are allocated after
+/// the enter slot but emitted before the enter array; idles wildcard is
+/// allocated before the blend effect but emitted after it; graph data is
+/// allocated before variable/string data but emitted after them.
+pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&str]) -> String {
+    assert!(
+        fixed_events.len() == 11,
+        "FNIS fixed event table must have exactly 11 entries"
+    );
+    let mut ids = IdGen::new();
+    let mut body = String::new();
+
+    let root_id = ids.alloc();
+    let graph_id = ids.alloc();
+    let root_sm_id = ids.alloc();
+    let idles_state_id = ids.alloc();
+    let idles_sm_id = ids.alloc();
+
+    let mut shared_enter_id: Option<String> = None;
+    let mut shared_exit_id: Option<String> = None;
+    let mut state_ids = Vec::new();
+    let mut payload_cache: Vec<(String, String)> = Vec::new(); // (ao name, object id)
+
+    for (state_index, line) in lines.iter().enumerate() {
+        // FNIS reserves the state object ID before any of that anim's children.
+        let state_id = ids.alloc();
+        state_ids.push(state_id.clone());
+
+        let mode = if line.is_acyclic() {
+            "MODE_SINGLE_PLAY"
+        } else {
+            "MODE_LOOPING"
+        };
+        let clip_name = xml_escape(&format!("{}_{}", pack_name, line.file_stem()));
+        let anim_path = xml_escape(&format!(r"Animations\{}\{}", pack_name, line.file));
+
+        if line.has_anim_objects() {
+            // enter ID reserved before new payloads (enter_id < first new payload).
+            let enter_id = ids.alloc();
+            let mut new_payloads: Vec<(String, String)> = Vec::new();
+            let mut enter_events: Vec<(i32, Option<String>)> = vec![(4, None)];
+            for ao in &line.anim_objects {
+                let payload_id = if let Some((_, id)) = payload_cache.iter().find(|(n, _)| n == ao)
+                {
+                    id.clone()
+                } else {
+                    let id = ids.alloc();
+                    payload_cache.push((ao.clone(), id.clone()));
+                    new_payloads.push((id.clone(), ao.clone()));
+                    id
+                };
+                enter_events.push((2, Some(payload_id.clone())));
+                enter_events.push((3, Some(payload_id)));
+            }
+            let exit_id = ids.alloc();
+
+            let triggers_ref = if line.is_acyclic() || line.has_tn() {
+                let trig_id = ids.alloc();
+                // Emit triggers after enter/exit, before clip (md+a packs).
+                for (pid, name) in &new_payloads {
+                    body.push_str(&string_payload(pid, &xml_escape(name)));
+                }
+                body.push_str(&event_prop_array(&enter_id, &enter_events));
+                body.push_str(&event_prop_array(&exit_id, &[(5, None), (1, None)]));
+                body.push_str(&empty_clip_trigger_array(&trig_id));
+                trig_id
+            } else {
+                for (pid, name) in &new_payloads {
+                    body.push_str(&string_payload(pid, &xml_escape(name)));
+                }
+                body.push_str(&event_prop_array(&enter_id, &enter_events));
+                body.push_str(&event_prop_array(&exit_id, &[(5, None), (1, None)]));
+                "null".to_string()
+            };
+
+            let clip_id = ids.alloc();
+            body.push_str(&clip_generator(
+                &clip_id,
+                &clip_name,
+                &anim_path,
+                &triggers_ref,
+                mode,
+            ));
+            body.push_str(&state_info(
+                &state_id,
+                &enter_id,
+                &exit_id,
+                &clip_id,
+                &xml_escape(&line.event),
+                state_index as i32,
+                "null",
+            ));
+        } else {
+            let (enter_id, exit_id, emit_shared) = match (&shared_enter_id, &shared_exit_id) {
+                (Some(e), Some(x)) => (e.clone(), x.clone(), false),
+                _ => {
+                    let e = ids.alloc();
+                    let x = ids.alloc();
+                    shared_enter_id = Some(e.clone());
+                    shared_exit_id = Some(x.clone());
+                    (e, x, true)
+                }
+            };
+
+            let triggers_ref = if line.is_acyclic() || line.has_tn() {
+                let trig_id = ids.alloc();
+                if emit_shared {
+                    body.push_str(&event_prop_array(&enter_id, &[(4, None)]));
+                    body.push_str(&event_prop_array(&exit_id, &[(5, None)]));
+                }
+                body.push_str(&empty_clip_trigger_array(&trig_id));
+                trig_id
+            } else {
+                if emit_shared {
+                    body.push_str(&event_prop_array(&enter_id, &[(4, None)]));
+                    body.push_str(&event_prop_array(&exit_id, &[(5, None)]));
+                }
+                "null".to_string()
+            };
+
+            let clip_id = ids.alloc();
+            body.push_str(&clip_generator(
+                &clip_id,
+                &clip_name,
+                &anim_path,
+                &triggers_ref,
+                mode,
+            ));
+            body.push_str(&state_info(
+                &state_id,
+                &enter_id,
+                &exit_id,
+                &clip_id,
+                &xml_escape(&line.event),
+                state_index as i32,
+                "null",
+            ));
+        }
+    }
+
+    // Wildcard transition array ID before blend; emit blend then wildcard.
+    let wildcard_id = ids.alloc();
+    let blend_id = ids.alloc();
+    body.push_str(&blend_transition(&blend_id));
+
+    let mut transitions = String::new();
+    for (i, _) in lines.iter().enumerate() {
+        let event_id = fixed_events.len() as i32 + i as i32;
+        transitions.push_str(&wildcard_transition(&blend_id, event_id, i as i32));
+    }
+    body.push_str(&transition_array(&wildcard_id, lines.len(), &transitions));
+
+    let states_list = state_ids.join(" ");
+    body.push_str(&state_machine(
+        &idles_sm_id,
+        "FNISIdlesBehavior",
+        1, // FNIS always starts Idles SM at state 1 (observed across reference packs)
+        &states_list,
+        lines.len(),
+        &wildcard_id,
+    ));
+
+    body.push_str(&state_info(
+        &idles_state_id,
+        "null",
+        "null",
+        &idles_sm_id,
+        "FNISIdles",
+        0,
+        "null",
+    ));
+
+    let root_wildcard_id = ids.alloc();
+    body.push_str(&transition_array(&root_wildcard_id, 0, ""));
+
+    body.push_str(&state_machine(
+        &root_sm_id,
+        "FNIS_RootBehavior",
+        0,
+        &idles_state_id,
+        1,
+        &root_wildcard_id,
+    ));
+
+    // Graph data ID before var/string; emit var, string, then graph data.
+    let graph_data_id = ids.alloc();
+    let var_values_id = ids.alloc();
+    let string_data_id = ids.alloc();
+
+    let variables: Vec<(String, &str)> = vec![
+        ("bAnimationDriven".to_string(), "VARIABLE_TYPE_BOOL"),
+        ("IsFNIS".to_string(), "VARIABLE_TYPE_INT32"),
+    ];
+    body.push_str(&variable_value_set(&var_values_id, &variables));
+
+    let mut event_names = fixed_events
+        .iter()
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>();
+    for line in lines {
+        event_names.push(line.event.clone());
+    }
+    body.push_str(&string_data(&string_data_id, &event_names, &variables));
+    body.push_str(&graph_data(
+        &graph_data_id,
+        &var_values_id,
+        &string_data_id,
+        event_names.len(),
+        &variables,
+    ));
+
+    body.push_str(&behavior_graph(&graph_id, &root_sm_id, &graph_data_id));
+    body.push_str(&root_container(&root_id, &graph_id));
+
+    format!(
+        r#"<?xml version="1.0" encoding="ascii"?>
+<hkpackfile classversion="8" contentsversion="hk_2010.2.0-r1" toplevelobject="{root_id}">
+
+	<hksection name="__data__">
+
+{body}
+	</hksection>
+
+</hkpackfile>
+"#
+    )
+}
+
+/// Build hk_2010.2.0-r1 XML for sequenced AnimLists (`s` + `+` lines);
+/// single `b` lines are accepted as one-stage sequences).
+///
+/// Structure confirmed against a real FNIS.exe output file
+/// (`FNIS_NCK30_Behavior.hkx`) — NOT the Pandora Behaviour Engine C# source,
+/// which has no working implementation for `s`/`+` lines at all (its
+/// `BasicAnimation.BuildBehavior` is a no-op for that type; its clip-trigger
+/// flag logic is dead code).
+///
+/// - `FNIS_RootBehavior` holds every sequence's state directly in its
+///   `states` array (no intermediate "FNISIdles" wrapper state for
+///   sequence-bearing lists),
+/// - each sequence is one top-level state (`<start_event>_SARoot`) whose
+///   generator is a nested `<start_event>_StM` state machine,
+/// - stage 1 and "reenter" are the SAME state, named `<start_event>_REENTER`,
+///   whose clip is stage 1's animation (there is no separate stage-1 state),
+/// - every state inside one sequence's `_StM` shares ONE
+///   `hkbStateMachineTransitionInfoArray` by reference: one entry per stage,
+///   each keyed on that stage's own event and flagged local-wildcard, so any
+///   stage's event can be fired while any other stage of the sequence is
+///   active,
+/// - clip triggers play no role in advancement (every observed clip's
+///   `triggers` is `null`); advancement is purely event-driven from outside
+///   the graph (script/quest/etc. firing the next stage's event),
+/// - the merged stage-1/REENTER state fires `HeadTrackingOff` (event 4) on
+///   enter; only the last stage fires `HeadTrackingOn` (event 5) on exit;
+///   middle stages fire neither,
+/// - `FNIS_RootBehavior`'s own wildcard transitions enter each sequence via
+///   its `_REENTER` event, one full (global+local) wildcard transition per
+///   sequence.
+///
+/// A sequence whose stage-1 (`s`) line carries a `-AV<varname>` option (e.g.
+/// `-AVbHumanoidFootIKDisable`) has its `SARoot` state's `generator` wrapped:
+/// `SARoot -> hkbModifierGenerator("<base>_MG") -> { modifier: BSIsActiveModifier("<base>_IsActive")
+/// (variableBindingSet binds bIsActive0 to the AV variable and bIsActive1 to
+/// `bAnimationDriven`), generator: the sequence's `_StM` (unchanged) }`.
+/// Confirmed against a second reference sample (`FNIS_NCK30_Behavior.hkx`,
+/// every sequence using `-AV`). Each distinct AV variable name used anywhere
+/// in the list adds one `VARIABLE_TYPE_BOOL` entry to the behavior's
+/// variable table (after the 2 fixed variables), shared by every sequence
+/// that references it.
+///
+/// AnimObjects on sequence stages are NOT ported here pending a reference
+/// sample that exercises `-o` inside a sequence (this animlist has such
+/// lines, but confirming their representation needs a dedicated pass).
+///
+/// Event table: the 11 race-specific fixed events (indices 0–10), then per
+/// sequence: `<stage1_event>_REENTER`, `<stage2_event>`, `<stage3_event>`, ...
+pub fn build_sequence_behavior_xml(
+    pack_name: &str,
+    sequences: &[SequenceAnim],
+    fixed_events: &[&str],
+) -> String {
+    assert!(
+        fixed_events.len() == 11,
+        "FNIS fixed event table must have exactly 11 entries"
+    );
+
+    fn stage_event_name(seq: &SequenceAnim, stage_index: usize) -> String {
+        if stage_index == 0 {
+            format!("{}_REENTER", seq[0].event)
+        } else {
+            seq[stage_index].event.clone()
+        }
+    }
+
+    fn register_event(
+        name: String,
+        event_names: &mut Vec<String>,
+        event_ids: &mut std::collections::HashMap<String, i32>,
+    ) -> i32 {
+        if let Some(&id) = event_ids.get(&name) {
+            return id;
+        }
+        let id = event_names.len() as i32;
+        event_names.push(name.clone());
+        event_ids.insert(name, id);
+        id
+    }
+
+    let mut ids = IdGen::new();
+    let mut body = String::new();
+
+    let root_id = ids.alloc();
+    let graph_id = ids.alloc();
+    let root_sm_id = ids.alloc();
+    let blend_id = ids.alloc();
+    body.push_str(&blend_transition(&blend_id));
+
+    // Event table: fixed events, then per sequence its REENTER-named stage-1
+    // event followed by each continuation stage's own event, in order.
+    let mut event_names: Vec<String> = fixed_events.iter().map(|s| s.to_string()).collect();
+    let mut event_ids: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
+    for (i, name) in event_names.iter().enumerate() {
+        event_ids.insert(name.clone(), i as i32);
+    }
+    for seq in sequences {
+        if seq.is_empty() {
+            continue;
+        }
+        for stage_index in 0..seq.len() {
+            register_event(
+                stage_event_name(seq, stage_index),
+                &mut event_names,
+                &mut event_ids,
+            );
+        }
+    }
+
+    // Behavior-graph variable table: the 2 fixed variables, plus one
+    // VARIABLE_TYPE_BOOL entry per distinct `-AV<name>` seen below.
+    let mut variables: Vec<(String, &'static str)> = vec![
+        ("bAnimationDriven".to_string(), "VARIABLE_TYPE_BOOL"),
+        ("IsFNIS".to_string(), "VARIABLE_TYPE_INT32"),
+    ];
+    let mut variable_ids: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
+    for (i, (name, _)) in variables.iter().enumerate() {
+        variable_ids.insert(name.clone(), i as i32);
+    }
+    fn register_variable(
+        name: &str,
+        variables: &mut Vec<(String, &'static str)>,
+        variable_ids: &mut std::collections::HashMap<String, i32>,
+    ) -> i32 {
+        if let Some(&idx) = variable_ids.get(name) {
+            return idx;
+        }
+        let idx = variables.len() as i32;
+        variables.push((name.to_string(), "VARIABLE_TYPE_BOOL"));
+        variable_ids.insert(name.to_string(), idx);
+        idx
+    }
+
+    let mut seq_state_ids = Vec::new();
+    // (entry event name, index into seq_state_ids) for the root-level wildcard.
+    let mut root_entry: Vec<(String, usize)> = Vec::new();
+
+    for seq in sequences {
+        if seq.is_empty() {
+            continue;
+        }
+        let n = seq.len();
+
+        // FNIS reserves the sequence's SARoot state ID before any of its children.
+        let seq_state_id = ids.alloc();
+        seq_state_ids.push(seq_state_id.clone());
+        root_entry.push((stage_event_name(seq, 0), seq_state_ids.len() - 1));
+
+        // `-AV<name>` on the stage-1 line wraps this sequence's generator in
+        // hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet (see
+        // this fn's doc comment). IDs reserved SARoot -> MG -> BSIA -> VBS -> StM.
+        let av_wrapper = seq[0].av_variable().map(|name| {
+            let mg_id = ids.alloc();
+            let bsia_id = ids.alloc();
+            let vbs_id = ids.alloc();
+            (mg_id, bsia_id, vbs_id, name.to_string())
+        });
+
+        let seq_sm_id = ids.alloc();
+        // Shared local-wildcard transitions array: one entry per stage,
+        // referenced by every state in this sequence (not chained per-state).
+        let trans_array_id = ids.alloc();
+
+        let mut stage_state_ids = Vec::new();
+        let mut stage_body = String::new();
+
+        for (stage_index, line) in seq.iter().enumerate() {
+            let state_id = ids.alloc();
+            stage_state_ids.push(state_id.clone());
+
+            let mode = if line.is_acyclic() {
+                "MODE_SINGLE_PLAY"
+            } else {
+                "MODE_LOOPING"
+            };
+            let clip_name = xml_escape(&format!("{}_{}", pack_name, line.file_stem()));
+            let anim_path = xml_escape(&format!(r"Animations\{}\{}", pack_name, line.file));
+            let state_name = xml_escape(&stage_event_name(seq, stage_index));
+
+            let enter = if stage_index == 0 {
+                let enter_id = ids.alloc();
+                stage_body.push_str(&event_prop_array(&enter_id, &[(4, None)]));
+                enter_id
+            } else {
+                "null".to_string()
+            };
+            let exit = if stage_index == n - 1 {
+                let exit_id = ids.alloc();
+                stage_body.push_str(&event_prop_array(&exit_id, &[(5, None)]));
+                exit_id
+            } else {
+                "null".to_string()
+            };
+
+            let clip_id = ids.alloc();
+            stage_body.push_str(&clip_generator(
+                &clip_id, &clip_name, &anim_path, "null", mode,
+            ));
+            stage_body.push_str(&state_info(
+                &state_id,
+                &enter,
+                &exit,
+                &clip_id,
+                &state_name,
+                stage_index as i32,
+                &trans_array_id,
+            ));
+        }
+
+        // Shared transitions array, now that every stage's event id is known.
+        let mut trans_items = String::new();
+        for stage_index in 0..n {
+            let ev = stage_event_name(seq, stage_index);
+            let event_id = event_ids.get(&ev).copied().unwrap_or(-1);
+            trans_items.push_str(&local_wildcard_transition(
+                &blend_id,
+                event_id,
+                stage_index as i32,
+            ));
+        }
+        body.push_str(&transition_array(&trans_array_id, n, &trans_items));
+        body.push_str(&stage_body);
+
+        let states_list = stage_state_ids.join(" ");
+        body.push_str(&state_machine(
+            &seq_sm_id,
+            &xml_escape(&format!("{}_StM", seq[0].event)),
+            1, // startStateId observed as 1 in the reference sample; entry is
+            // always via the explicit root-level wildcard below, so this
+            // default is not normally reached.
+            &states_list,
+            n,
+            "null",
+        ));
+
+        // SARoot's generator is the StM directly, unless `-AV<name>` wraps it
+        // in hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet.
+        let sa_root_generator = if let Some((mg_id, bsia_id, vbs_id, av_name)) = &av_wrapper {
+            let base = xml_escape(&seq[0].event);
+            let av_index = register_variable(av_name, &mut variables, &mut variable_ids);
+            let driven_index = variable_ids["bAnimationDriven"];
+            body.push_str(&variable_binding_set(
+                vbs_id,
+                &[("bIsActive0", av_index), ("bIsActive1", driven_index)],
+            ));
+            body.push_str(&is_active_modifier(
+                bsia_id,
+                &format!("{base}_IsActive"),
+                vbs_id,
+            ));
+            body.push_str(&modifier_generator(
+                mg_id,
+                &format!("{base}_MG"),
+                bsia_id,
+                &seq_sm_id,
+            ));
+            mg_id.clone()
+        } else {
+            seq_sm_id.clone()
+        };
+
+        body.push_str(&state_info(
+            &seq_state_id,
+            "null",
+            "null",
+            &sa_root_generator,
+            &xml_escape(&format!("{}_SARoot", seq[0].event)),
+            seq_state_ids.len() as i32 - 1,
+            "null",
+        ));
+    }
+
+    // FNIS_RootBehavior holds every sequence's SARoot state directly (no
+    // "FNISIdles" indirection for sequence-bearing lists), with one global
+    // wildcard transition per sequence keyed on its entry (REENTER) event.
+    let wildcard_id = ids.alloc();
+    let mut transitions = String::new();
+    for (event_name, idx) in &root_entry {
+        let event_id = event_ids.get(event_name).copied().unwrap_or(-1);
+        transitions.push_str(&wildcard_transition(&blend_id, event_id, *idx as i32));
+    }
+    body.push_str(&transition_array(
+        &wildcard_id,
+        root_entry.len(),
+        &transitions,
+    ));
+
+    let states_list = seq_state_ids.join(" ");
+    body.push_str(&state_machine(
+        &root_sm_id,
+        "FNIS_RootBehavior",
+        0,
+        &states_list,
+        seq_state_ids.len(),
+        &wildcard_id,
+    ));
+
+    let event_count = event_names.len();
+    let graph_data_id = ids.alloc();
+    let var_values_id = ids.alloc();
+    let string_data_id = ids.alloc();
+    body.push_str(&variable_value_set(&var_values_id, &variables));
+    body.push_str(&string_data(&string_data_id, &event_names, &variables));
+    body.push_str(&graph_data(
+        &graph_data_id,
+        &var_values_id,
+        &string_data_id,
+        event_count,
+        &variables,
+    ));
+    body.push_str(&behavior_graph(&graph_id, &root_sm_id, &graph_data_id));
+    body.push_str(&root_container(&root_id, &graph_id));
+
+    format!(
+        r#"<?xml version="1.0" encoding="ascii"?>
+<hkpackfile classversion="8" contentsversion="hk_2010.2.0-r1" toplevelobject="{root_id}">
+
+	<hksection name="__data__">
+
+{body}
+	</hksection>
+
+</hkpackfile>
+"#
+    )
+}
+
+fn event_prop_array(id: &str, events: &[(i32, Option<String>)]) -> String {
+    let mut items = String::new();
+    for (eid, payload) in events {
+        let p = payload.as_ref().map(|s| s.as_str()).unwrap_or("null");
+        items.push_str(&format!(
+            r#"
+				<hkobject>
+					<hkparam name="id">{eid}</hkparam>
+					<hkparam name="payload">{p}</hkparam>
+				</hkobject>"#
+        ));
+    }
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbStateMachineEventPropertyArray" signature="0xb07b4388">
+			<hkparam name="events" numelements="{}">{items}
+			</hkparam>
+		</hkobject>
+"#,
+        events.len()
+    )
+}
+
+fn string_payload(id: &str, data: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbStringEventPayload" signature="0xed04256a">
+			<hkparam name="data">{data}</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+/// `hkbVariableBindingSet` for a `-AV<name>` sequence wrapper: `bindings` is
+/// `[(memberPath, variableIndex), ...]`, always `BINDING_TYPE_VARIABLE` with
+/// no bit index. `memberClass`/`offsetInObjectPlusOne`/`offsetInArrayPlusOne`/
+/// `rootVariableIndex`/`memberType`/`variableType`/`hasOutputBinding` are all
+/// `SERIALIZE_IGNORED` in this class and are omitted, same as elsewhere in
+/// this file.
+fn variable_binding_set(id: &str, bindings: &[(&str, i32)]) -> String {
+    let mut items = String::new();
+    for (member_path, variable_index) in bindings {
+        items.push_str(&format!(
+            r#"
+				<hkobject>
+					<hkparam name="memberPath">{member_path}</hkparam>
+					<hkparam name="variableIndex">{variable_index}</hkparam>
+					<hkparam name="bitIndex">-1</hkparam>
+					<hkparam name="bindingType">BINDING_TYPE_VARIABLE</hkparam>
+				</hkobject>"#
+        ));
+    }
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbVariableBindingSet" signature="0x338ad4ff">
+			<hkparam name="bindings" numelements="{}">{items}
+			</hkparam>
+			<hkparam name="indexOfBindingToEnable">-1</hkparam>
+		</hkobject>
+"#,
+        bindings.len()
+    )
+}
+
+/// `BSIsActiveModifier` for a `-AV<name>` sequence wrapper: only
+/// `bIsActive0`/`bIsActive1` are bound (via `binding_set`); the other 3
+/// slots are present but unused, matching the reference file exactly.
+fn is_active_modifier(id: &str, name: &str, binding_set: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="BSIsActiveModifier" signature="0xb0fde45a">
+			<hkparam name="variableBindingSet">{binding_set}</hkparam>
+			<hkparam name="userData">2</hkparam>
+			<hkparam name="name">{name}</hkparam>
+			<hkparam name="enable">true</hkparam>
+			<hkparam name="bIsActive0">false</hkparam>
+			<hkparam name="bInvertActive0">false</hkparam>
+			<hkparam name="bIsActive1">false</hkparam>
+			<hkparam name="bInvertActive1">false</hkparam>
+			<hkparam name="bIsActive2">false</hkparam>
+			<hkparam name="bInvertActive2">false</hkparam>
+			<hkparam name="bIsActive3">false</hkparam>
+			<hkparam name="bInvertActive3">false</hkparam>
+			<hkparam name="bIsActive4">false</hkparam>
+			<hkparam name="bInvertActive4">false</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+/// `hkbModifierGenerator` wrapping a sequence's `_StM` behind a
+/// `BSIsActiveModifier` for a `-AV<name>` sequence.
+fn modifier_generator(id: &str, name: &str, modifier: &str, generator: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbModifierGenerator" signature="0x1f81fae6">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="userData">1</hkparam>
+			<hkparam name="name">{name}</hkparam>
+			<hkparam name="modifier">{modifier}</hkparam>
+			<hkparam name="generator">{generator}</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn empty_clip_trigger_array(id: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbClipTriggerArray" signature="0x59c23a0f">
+			<hkparam name="triggers" numelements="0"></hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn clip_generator(id: &str, name: &str, anim_path: &str, triggers: &str, mode: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbClipGenerator" signature="0x333b85b9">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="userData">0</hkparam>
+			<hkparam name="name">{name}</hkparam>
+			<hkparam name="animationName">{anim_path}</hkparam>
+			<hkparam name="triggers">{triggers}</hkparam>
+			<hkparam name="cropStartAmountLocalTime">0.000000</hkparam>
+			<hkparam name="cropEndAmountLocalTime">0.000000</hkparam>
+			<hkparam name="startTime">0.000000</hkparam>
+			<hkparam name="playbackSpeed">1.000000</hkparam>
+			<hkparam name="enforcedDuration">0.000000</hkparam>
+			<hkparam name="userControlledTimeFraction">0.000000</hkparam>
+			<hkparam name="animationBindingIndex">-1</hkparam>
+			<hkparam name="mode">{mode}</hkparam>
+			<hkparam name="flags">0</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn state_info(
+    id: &str,
+    enter: &str,
+    exit: &str,
+    generator: &str,
+    name: &str,
+    state_id: i32,
+    transitions: &str,
+) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbStateMachineStateInfo" signature="0xed7f9d0">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="listeners" numelements="0"></hkparam>
+			<hkparam name="enterNotifyEvents">{enter}</hkparam>
+			<hkparam name="exitNotifyEvents">{exit}</hkparam>
+			<hkparam name="transitions">{transitions}</hkparam>
+			<hkparam name="generator">{generator}</hkparam>
+			<hkparam name="name">{name}</hkparam>
+			<hkparam name="stateId">{state_id}</hkparam>
+			<hkparam name="probability">1.000000</hkparam>
+			<hkparam name="enable">true</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn blend_transition(id: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbBlendingTransitionEffect" signature="0xfd8584fe">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="userData">0</hkparam>
+			<hkparam name="name">FNIS_06sec_BlendTransition</hkparam>
+			<hkparam name="selfTransitionMode">SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC</hkparam>
+			<hkparam name="eventMode">EVENT_MODE_PROCESS_ALL</hkparam>
+			<hkparam name="duration">0.600000</hkparam>
+			<hkparam name="toGeneratorStartTimeFraction">0.000000</hkparam>
+			<hkparam name="flags">FLAG_IGNORE_FROM_WORLD_FROM_MODEL</hkparam>
+			<hkparam name="endMode">END_MODE_NONE</hkparam>
+			<hkparam name="blendCurve">BLEND_CURVE_SMOOTH</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn wildcard_transition(blend_id: &str, event_id: i32, to_state: i32) -> String {
+    format!(
+        r#"
+				<hkobject>
+					<hkparam name="triggerInterval">
+						<hkobject>
+							<hkparam name="enterEventId">-1</hkparam>
+							<hkparam name="exitEventId">-1</hkparam>
+							<hkparam name="enterTime">0.000000</hkparam>
+							<hkparam name="exitTime">0.000000</hkparam>
+						</hkobject>
+					</hkparam>
+					<hkparam name="initiateInterval">
+						<hkobject>
+							<hkparam name="enterEventId">-1</hkparam>
+							<hkparam name="exitEventId">-1</hkparam>
+							<hkparam name="enterTime">0.000000</hkparam>
+							<hkparam name="exitTime">0.000000</hkparam>
+						</hkobject>
+					</hkparam>
+					<hkparam name="transition">{blend_id}</hkparam>
+					<hkparam name="condition">null</hkparam>
+					<hkparam name="eventId">{event_id}</hkparam>
+					<hkparam name="toStateId">{to_state}</hkparam>
+					<hkparam name="fromNestedStateId">0</hkparam>
+					<hkparam name="toNestedStateId">0</hkparam>
+					<hkparam name="priority">0</hkparam>
+					<hkparam name="flags">FLAG_DISABLE_CONDITION|FLAG_IS_GLOBAL_WILDCARD|FLAG_IS_LOCAL_WILDCARD</hkparam>
+				</hkobject>"#
+    )
+}
+
+/// Local-wildcard transition for sequence stage advancement: one entry per
+/// stage inside a sequence, all stored in a single array shared by reference
+/// across every state in that sequence (not chained per-state). Fires while
+/// any state *in this state machine* is active (`FLAG_IS_LOCAL_WILDCARD`),
+/// unlike [`wildcard_transition`] which also carries `FLAG_IS_GLOBAL_WILDCARD`
+/// for entry from outside the owning state machine.
+fn local_wildcard_transition(blend_id: &str, event_id: i32, to_state: i32) -> String {
+    format!(
+        r#"
+				<hkobject>
+					<hkparam name="triggerInterval">
+						<hkobject>
+							<hkparam name="enterEventId">-1</hkparam>
+							<hkparam name="exitEventId">-1</hkparam>
+							<hkparam name="enterTime">0.000000</hkparam>
+							<hkparam name="exitTime">0.000000</hkparam>
+						</hkobject>
+					</hkparam>
+					<hkparam name="initiateInterval">
+						<hkobject>
+							<hkparam name="enterEventId">-1</hkparam>
+							<hkparam name="exitEventId">-1</hkparam>
+							<hkparam name="enterTime">0.000000</hkparam>
+							<hkparam name="exitTime">0.000000</hkparam>
+						</hkobject>
+					</hkparam>
+					<hkparam name="transition">{blend_id}</hkparam>
+					<hkparam name="condition">null</hkparam>
+					<hkparam name="eventId">{event_id}</hkparam>
+					<hkparam name="toStateId">{to_state}</hkparam>
+					<hkparam name="fromNestedStateId">0</hkparam>
+					<hkparam name="toNestedStateId">0</hkparam>
+					<hkparam name="priority">0</hkparam>
+					<hkparam name="flags">FLAG_DISABLE_CONDITION</hkparam>
+				</hkobject>"#
+    )
+}
+
+fn transition_array(id: &str, count: usize, items: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbStateMachineTransitionInfoArray" signature="0xe397b11e">
+			<hkparam name="transitions" numelements="{count}">{items}
+			</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn state_machine(
+    id: &str,
+    name: &str,
+    start_state_id: i32,
+    states: &str,
+    state_count: usize,
+    wildcard: &str,
+) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbStateMachine" signature="0x816c1dcb">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="userData">0</hkparam>
+			<hkparam name="name">{name}</hkparam>
+			<hkparam name="eventToSendWhenStateOrTransitionChanges">
+				<hkobject>
+					<hkparam name="id">-1</hkparam>
+					<hkparam name="payload">null</hkparam>
+				</hkobject>
+			</hkparam>
+			<hkparam name="startStateChooser">null</hkparam>
+			<hkparam name="startStateId">{start_state_id}</hkparam>
+			<hkparam name="returnToPreviousStateEventId">-1</hkparam>
+			<hkparam name="randomTransitionEventId">-1</hkparam>
+			<hkparam name="transitionToNextHigherStateEventId">-1</hkparam>
+			<hkparam name="transitionToNextLowerStateEventId">-1</hkparam>
+			<hkparam name="syncVariableIndex">-1</hkparam>
+			<hkparam name="wrapAroundStateId">false</hkparam>
+			<hkparam name="maxSimultaneousTransitions">32</hkparam>
+			<hkparam name="startStateMode">START_STATE_MODE_DEFAULT</hkparam>
+			<hkparam name="selfTransitionMode">SELF_TRANSITION_MODE_NO_TRANSITION</hkparam>
+			<hkparam name="states" numelements="{state_count}">
+				{states}
+			</hkparam>
+			<hkparam name="wildcardTransitions">{wildcard}</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+/// `variables`: `(name, VARIABLE_TYPE_*)` pairs, in index order. The fixed
+/// base case is `[("bAnimationDriven", "VARIABLE_TYPE_BOOL"), ("IsFNIS",
+/// "VARIABLE_TYPE_INT32")]`; a `-AV<name>` sequence appends one
+/// `VARIABLE_TYPE_BOOL` entry per distinct name.
+fn variable_value_set(id: &str, variables: &[(String, &str)]) -> String {
+    let values: String = variables
+        .iter()
+        .map(|_| {
+            "\n\t\t\t\t<hkobject>\n\t\t\t\t\t<hkparam name=\"value\">0</hkparam>\n\t\t\t\t</hkobject>"
+                .to_string()
+        })
+        .collect();
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbVariableValueSet" signature="0x27812d8d">
+			<hkparam name="wordVariableValues" numelements="{}">{values}
+			</hkparam>
+			<hkparam name="quadVariableValues" numelements="0"></hkparam>
+			<hkparam name="variantVariableValues" numelements="0"></hkparam>
+		</hkobject>
+"#,
+        variables.len()
+    )
+}
+
+fn string_data(id: &str, event_names: &[String], variables: &[(String, &str)]) -> String {
+    let events: String = event_names
+        .iter()
+        .map(|e| format!("\n\t\t\t\t<hkcstring>{}</hkcstring>", xml_escape(e)))
+        .collect();
+    let var_names: String = variables
+        .iter()
+        .map(|(name, _)| format!("\n\t\t\t\t<hkcstring>{}</hkcstring>", xml_escape(name)))
+        .collect();
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbBehaviorGraphStringData" signature="0xc713064e">
+			<hkparam name="eventNames" numelements="{}">{events}
+			</hkparam>
+			<hkparam name="attributeNames" numelements="1">
+				<hkcstring>AttrWM</hkcstring>
+			</hkparam>
+			<hkparam name="variableNames" numelements="{}">{var_names}
+			</hkparam>
+			<hkparam name="characterPropertyNames" numelements="0"></hkparam>
+		</hkobject>
+"#,
+        event_names.len(),
+        variables.len()
+    )
+}
+
+fn graph_data(
+    id: &str,
+    var_values: &str,
+    string_data: &str,
+    event_count: usize,
+    variables: &[(String, &str)],
+) -> String {
+    let mut event_infos = String::new();
+    for _ in 0..event_count {
+        event_infos.push_str(
+            r#"
+				<hkobject>
+					<hkparam name="flags">0</hkparam>
+				</hkobject>"#,
+        );
+    }
+    let mut variable_infos = String::new();
+    for (_, ty) in variables {
+        variable_infos.push_str(&format!(
+            r#"
+				<hkobject>
+					<hkparam name="role">
+						<hkobject>
+							<hkparam name="role">ROLE_DEFAULT</hkparam>
+							<hkparam name="flags">0</hkparam>
+						</hkobject>
+					</hkparam>
+					<hkparam name="type">{ty}</hkparam>
+				</hkobject>"#
+        ));
+    }
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbBehaviorGraphData" signature="0x95aca5d">
+			<hkparam name="attributeDefaults" numelements="1">
+				0.000000
+			</hkparam>
+			<hkparam name="variableInfos" numelements="{}">{variable_infos}
+			</hkparam>
+			<hkparam name="characterPropertyInfos" numelements="0"></hkparam>
+			<hkparam name="eventInfos" numelements="{event_count}">{event_infos}
+			</hkparam>
+			<hkparam name="wordMinVariableValues" numelements="0"></hkparam>
+			<hkparam name="wordMaxVariableValues" numelements="0"></hkparam>
+			<hkparam name="variableInitialValues">{var_values}</hkparam>
+			<hkparam name="stringData">{string_data}</hkparam>
+		</hkobject>
+"#,
+        variables.len()
+    )
+}
+
+fn behavior_graph(id: &str, root_gen: &str, data: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkbBehaviorGraph" signature="0xb1218f86">
+			<hkparam name="variableBindingSet">null</hkparam>
+			<hkparam name="userData">0</hkparam>
+			<hkparam name="name">FNISBehavior.hkb</hkparam>
+			<hkparam name="variableMode">VARIABLE_MODE_DISCARD_WHEN_INACTIVE</hkparam>
+			<hkparam name="rootGenerator">{root_gen}</hkparam>
+			<hkparam name="data">{data}</hkparam>
+		</hkobject>
+"#
+    )
+}
+
+fn root_container(id: &str, graph: &str) -> String {
+    format!(
+        r#"
+		<hkobject name="{id}" class="hkRootLevelContainer" signature="0x2772c11e">
+			<hkparam name="namedVariants" numelements="1">
+				<hkobject>
+					<hkparam name="name">hkbBehaviorGraph</hkparam>
+					<hkparam name="className">hkbBehaviorGraph</hkparam>
+					<hkparam name="variant">{graph}</hkparam>
+				</hkobject>
+			</hkparam>
+		</hkobject>
+"#
+    )
+}

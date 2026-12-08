@@ -1,9 +1,9 @@
 //! Generic tag editor rendering.
 
-use egui::{RichText, TextEdit, Vec2};
-use crate::app_define::tag_types::{TagGroup, TagDef, OFFICIAL_TAGS};
+use crate::app_define::tag_types::{TagDef, TagGroup, OFFICIAL_TAGS};
 use crate::ui_base::sizing;
 use crate::ui_element::chip_widgets;
+use egui::{RichText, TextEdit, Vec2};
 
 // ─── Structs ──────────────────────────────────────────────────────
 
@@ -39,11 +39,26 @@ pub fn render_scene_tags_card(
     excluded: &[String],
 ) -> TagCardResult {
     let sections = [
-        TagSection { group: TagGroup::Pose, tags: collect_tags_of_group(TagGroup::Pose) },
-        TagSection { group: TagGroup::Context, tags: collect_tags_of_group(TagGroup::Context) },
-        TagSection { group: TagGroup::Foreplay, tags: collect_tags_of_group(TagGroup::Foreplay) },
-        TagSection { group: TagGroup::Stimulation, tags: collect_tags_of_group(TagGroup::Stimulation) },
-        TagSection { group: TagGroup::Penetration, tags: collect_tags_of_group(TagGroup::Penetration) },
+        TagSection {
+            group: TagGroup::Pose,
+            tags: collect_tags_of_group(TagGroup::Pose),
+        },
+        TagSection {
+            group: TagGroup::Context,
+            tags: collect_tags_of_group(TagGroup::Context),
+        },
+        TagSection {
+            group: TagGroup::Foreplay,
+            tags: collect_tags_of_group(TagGroup::Foreplay),
+        },
+        TagSection {
+            group: TagGroup::Stimulation,
+            tags: collect_tags_of_group(TagGroup::Stimulation),
+        },
+        TagSection {
+            group: TagGroup::Penetration,
+            tags: collect_tags_of_group(TagGroup::Penetration),
+        },
     ];
     draw_tags_card(
         ui,
@@ -67,9 +82,18 @@ pub fn render_position_tags_card(
     excluded: &[String],
 ) -> TagCardResult {
     let sections = [
-        TagSection { group: TagGroup::InterMutual, tags: collect_tags_of_group(TagGroup::InterMutual) },
-        TagSection { group: TagGroup::InterActive, tags: collect_tags_of_group(TagGroup::InterActive) },
-        TagSection { group: TagGroup::InterPassive, tags: collect_tags_of_group(TagGroup::InterPassive) },
+        TagSection {
+            group: TagGroup::InterMutual,
+            tags: collect_tags_of_group(TagGroup::InterMutual),
+        },
+        TagSection {
+            group: TagGroup::InterActive,
+            tags: collect_tags_of_group(TagGroup::InterActive),
+        },
+        TagSection {
+            group: TagGroup::InterPassive,
+            tags: collect_tags_of_group(TagGroup::InterPassive),
+        },
     ];
     draw_tags_card(
         ui,
@@ -388,7 +412,12 @@ fn draw_tags_card(
 }
 
 /// Wrapping row with a real wrap width for laying out chips horizontally.
-fn wrap_tags_row(ui: &mut egui::Ui, inner_w: f32, spacing: f32, add_contents: impl FnOnce(&mut egui::Ui)) {
+fn wrap_tags_row(
+    ui: &mut egui::Ui,
+    inner_w: f32,
+    spacing: f32,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
     ui.allocate_ui_with_layout(
         Vec2::new(inner_w.max(1.0), 0.0),
         egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
@@ -438,7 +467,9 @@ pub fn add_typed_tag(
     if trimmed.is_empty() {
         return TagCardResult::default();
     }
-    let tag = get_tag_by_name(trimmed).map(str::to_string).unwrap_or_else(|| trimmed.to_string());
+    let tag = get_tag_by_name(trimmed)
+        .map(str::to_string)
+        .unwrap_or_else(|| trimmed.to_string());
     allow_tag_if_unique(tags, custom, excluded, &tag)
 }
 
@@ -469,7 +500,10 @@ fn allow_tag_if_unique(
 
 /// Generate a normalized (lowecase + whitespace-stripped) key for a tag string.
 fn normalize_tag_key(tag: &str) -> String {
-    tag.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect()
+    tag.to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 /// Check if a tag list contains a tag (by normalized key).
@@ -480,20 +514,35 @@ fn contains_tag_key(list: &[String], tag: &str) -> bool {
 
 /// Find the canonical (correctly-cased) form of a tag; `None` for custom tags.
 fn get_tag_by_name(tag: &str) -> Option<&'static str> {
-    OFFICIAL_TAGS.iter().find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag)).map(|t| t.name)
+    OFFICIAL_TAGS
+        .iter()
+        .find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag))
+        .map(|t| t.name)
 }
 
 /// Hover description for an official tag ("" for custom tags or tags without one).
 fn tag_info(tag: &str) -> &'static str {
-    OFFICIAL_TAGS.iter().find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag)).map(|t| t.info).unwrap_or("")
+    OFFICIAL_TAGS
+        .iter()
+        .find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag))
+        .map(|t| t.info)
+        .unwrap_or("")
 }
 
 /// Determine which group `tag` belongs to.
 fn find_tag_group_by_name(tag: &str, custom_group: TagGroup) -> TagGroup {
-    OFFICIAL_TAGS.iter().find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag)).map(|t| t.group).unwrap_or(custom_group)
+    OFFICIAL_TAGS
+        .iter()
+        .find(|t| normalize_tag_key(t.name) == normalize_tag_key(tag))
+        .map(|t| t.group)
+        .unwrap_or(custom_group)
 }
 
 /// All tags belonging to group, materialized into an owned Vec.
 fn collect_tags_of_group(group: TagGroup) -> Vec<TagDef> {
-    OFFICIAL_TAGS.iter().filter(move |t| t.group == group).copied().collect()
+    OFFICIAL_TAGS
+        .iter()
+        .filter(move |t| t.group == group)
+        .copied()
+        .collect()
 }

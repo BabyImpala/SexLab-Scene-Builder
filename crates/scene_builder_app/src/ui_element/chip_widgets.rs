@@ -5,18 +5,18 @@
 //! has no idea *what* the chip represents. That's the job of formation-layer,
 //! which own the domain data and call into these.
 
-use egui::{Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2};
 use crate::app_define::tag_types::TagGroup;
-use crate::ui_base::color_structs::{SexFlagChipColors, SexFlagChipChildColors};
+use crate::ui_base::color_structs::{SexFlagChipChildColors, SexFlagChipColors};
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use egui::{Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2};
 
 /// A circle-style selection chip, with a dot circle glyph.
 pub fn circle_chip(
     ui: &mut egui::Ui,
     selected: bool,
     label: &str,
-    enabled: bool
+    enabled: bool,
 ) -> egui::Response {
     indicator_chip(ui, selected, label, enabled)
 }
@@ -41,7 +41,8 @@ pub fn applied_tag_chip(
     let label = truncate_tag_label(ui, tag, label_budget, &font);
     let truncated = label != tag;
     let text_w = measure_text_width(ui, &label, &font);
-    let chip_w = (text_w + X_W + sizing::TAG_APPLIED_LABEL_PAD).clamp(sizing::TAG_APPLIED_MIN_W, max_width);
+    let chip_w =
+        (text_w + X_W + sizing::TAG_APPLIED_LABEL_PAD).clamp(sizing::TAG_APPLIED_MIN_W, max_width);
     let chip_h = sizing::TAG_APPLIED_H;
 
     let mut remove = false;
@@ -54,7 +55,10 @@ pub fn applied_tag_chip(
                 .fill(fill)
                 .stroke(Stroke::new(1.0_f32, accent))
                 .corner_radius(sizing::TAG_APPLIED_RADIUS)
-                .inner_margin(egui::Margin::symmetric(sizing::TAG_APPLIED_MARGIN_X, sizing::TAG_APPLIED_MARGIN_Y))
+                .inner_margin(egui::Margin::symmetric(
+                    sizing::TAG_APPLIED_MARGIN_X,
+                    sizing::TAG_APPLIED_MARGIN_Y,
+                ))
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = sizing::TAG_APPLIED_ITEM_SPACING;
                     let label_resp = ui.add(
@@ -134,7 +138,11 @@ pub fn picker_tag_chip(
     let hovered = resp.hovered();
     let (fill, text, stroke) = if hovered {
         if selected {
-            (accent.lerp_to_gamma(Color32::WHITE, 0.18), base_text, accent.lerp_to_gamma(Color32::WHITE, 0.18))
+            (
+                accent.lerp_to_gamma(Color32::WHITE, 0.18),
+                base_text,
+                accent.lerp_to_gamma(Color32::WHITE, 0.18),
+            )
         } else {
             (base_fill.lerp_to_gamma(accent, 0.22), base_text, accent)
         }
@@ -148,14 +156,14 @@ pub fn picker_tag_chip(
             sizing::TAG_PICKER_RADIUS,
             fill,
             Stroke::new(1.0_f32, stroke),
-            egui::StrokeKind::Inside
+            egui::StrokeKind::Inside,
         );
         ui.painter().text(
-            rect.center(), 
+            rect.center(),
             egui::Align2::CENTER_CENTER,
             &label,
             font,
-            text
+            text,
         );
     }
     if truncated || !info.is_empty() {
@@ -177,12 +185,7 @@ fn tag_tooltip(tag: &str, truncated: bool, info: &str) -> String {
 // ─── Internal helpers ───────────────────────────────────────────────
 
 /// Layout + paint logic for `circle_chip()`.
-fn indicator_chip(
-    ui: &mut egui::Ui,
-    selected: bool,
-    label: &str,
-    enabled: bool,
-) -> egui::Response {
+fn indicator_chip(ui: &mut egui::Ui, selected: bool, label: &str, enabled: bool) -> egui::Response {
     let dark = ui.visuals().dark_mode;
     let p = colors::palette(dark);
     let c = chip_state(&p.sex_flag_chip, enabled, selected);
@@ -209,7 +212,16 @@ fn indicator_chip(
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        paint_chip_shell(painter, rect, fill, ring, p.accent_hover, selected, resp.hovered(), enabled);
+        paint_chip_shell(
+            painter,
+            rect,
+            fill,
+            ring,
+            p.accent_hover,
+            selected,
+            resp.hovered(),
+            enabled,
+        );
         // Indicator dot sits at a fixed offset from the left edge.
         let ind_c = Pos2::new(rect.left() + pad_x + ind_r, rect.center().y);
         painter.circle_stroke(ind_c, ind_r, Stroke::new(sizing::CHIP_STROKE_ACTIVE, ring));
@@ -231,7 +243,7 @@ fn indicator_chip(
 fn chip_state<'a>(
     colors: &'a SexFlagChipColors,
     enabled: bool,
-    selected: bool
+    selected: bool,
 ) -> &'a SexFlagChipChildColors {
     if !enabled {
         &colors.disabled
@@ -275,11 +287,7 @@ fn paint_chip_shell(
 }
 
 /// Used anywhere a chip needs to size itself to fit its label.
-fn measure_text_width(
-    ui: &egui::Ui,
-    text: &str,
-    font: &FontId
-) -> f32 {
+fn measure_text_width(ui: &egui::Ui, text: &str, font: &FontId) -> f32 {
     ui.fonts(|f| {
         f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
             .size()
@@ -288,12 +296,7 @@ fn measure_text_width(
 }
 
 /// Shorten `tag` with a trailing "…" so it fits within `max_width`.
-fn truncate_tag_label(
-    ui: &egui::Ui,
-    tag: &str,
-    max_width: f32,
-    font_id: &FontId
-) -> String {
+fn truncate_tag_label(ui: &egui::Ui, tag: &str, max_width: f32, font_id: &FontId) -> String {
     let max_width = max_width.max(12.0);
     if measure_text_width(ui, tag, font_id) <= max_width {
         return tag.to_owned();

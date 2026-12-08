@@ -1,13 +1,13 @@
 use crate::app_main::app_base::SceneBuilderApp;
-use crate::window_graph::graph_structs::GraphAction;
-use crate::window_graph::nodes_layout::arrange_all_graph_nodes;
-use crate::ui_element::icons::dirty_icon;
-use crate::ui_element::widgets;
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use crate::ui_element::icons::dirty_icon;
+use crate::ui_element::widgets;
+use crate::window_graph::graph_structs::GraphAction;
+use crate::window_graph::nodes_layout::arrange_all_graph_nodes;
 use egui::RichText;
-use scene_builder_core::project::NanoID;
+use scene_builder_core::definitions::NanoID;
 
 impl SceneBuilderApp {
     pub(crate) fn center_panel(&mut self, ui: &mut egui::Ui) {
@@ -60,7 +60,10 @@ impl SceneBuilderApp {
                         .char_limit(constants::SCENE_NAME_CHAR_LIMIT)
                         .hint_text("Scene Name")
                         .font(egui::FontId::proportional(sizing::SCENE_NAME_FONT_SIZE))
-                        .desired_width((ui.available_width() - sizing::SCENE_NAME_WIDTH_PAD).max(sizing::SCENE_NAME_MIN_W));
+                        .desired_width(
+                            (ui.available_width() - sizing::SCENE_NAME_WIDTH_PAD)
+                                .max(sizing::SCENE_NAME_MIN_W),
+                        );
                     let output = name_edit.show(ui);
                     if output.response.changed() {
                         rename = Some(name.clone());
@@ -78,8 +81,8 @@ impl SceneBuilderApp {
                     if !two_rows {
                         ui.separator();
                     }
-                    toolbar_action =
-                        Self::graph_view(&mut self.graph_views, &scene_id).render_toolbar_ui(ui, scene);
+                    toolbar_action = Self::graph_view(&mut self.graph_views, &scene_id)
+                        .render_toolbar_ui(ui, scene);
                 },
             );
 
@@ -95,7 +98,7 @@ impl SceneBuilderApp {
                             egui::Button::new(
                                 RichText::new("Save Changes").color(egui::Color32::WHITE),
                             )
-                                .fill(accent),
+                            .fill(accent),
                         )
                         .clicked()
                     {
@@ -132,7 +135,9 @@ impl SceneBuilderApp {
                 return;
             };
             let gv = Self::graph_view(&mut self.graph_views, &scene_id);
-            egui::Frame::canvas(ui.style()).show(ui, |ui| gv.render_canvas_ui(ui, scene)).inner
+            egui::Frame::canvas(ui.style())
+                .show(ui, |ui| gv.render_canvas_ui(ui, scene))
+                .inner
         };
 
         let action = if !matches!(action, GraphAction::None) {
@@ -179,7 +184,10 @@ impl SceneBuilderApp {
                 }
             }
             GraphAction::Dirty => {
-                if let Some(id) = Self::graph_view(&mut self.graph_views, &scene_id).selected.clone() {
+                if let Some(id) = Self::graph_view(&mut self.graph_views, &scene_id)
+                    .selected
+                    .clone()
+                {
                     self.selected_stage = Some(id);
                 }
                 self.mark_dirty();

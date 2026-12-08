@@ -1,40 +1,47 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex},
     sync::atomic::AtomicBool,
     sync::mpsc,
     sync::mpsc::{Receiver, Sender},
+    sync::{Arc, Mutex},
 };
 
 use crate::ui_element::{
     progress_track::{JobEvent, JobUi},
-    toasts::Toasts,
     tag_card::TagCardState,
+    toasts::Toasts,
 };
 
-use scene_builder_core::project::NanoID;
-use scene_builder_core::project::package::{Package, ExportKind};
-use scene_builder_core::racekeys;
 use crate::app_prefs::constants;
 use crate::app_prefs::user_config::Prefs;
 use crate::ui_base::sizing;
 use crate::window_graph::graph_structs::GraphView;
 use crate::window_stage::editor_states::StageEditorState;
-use crate::window_stage::viewport::StageEditorBridge;
+use crate::window_stage::hkx_preview::index::HkxIndex;
 use crate::window_stage::preview::snapshot::StageSnapshot;
 use crate::window_stage::preview::state::HkxPreview;
-use scene_builder_core::hkx_preview::index::HkxIndex;
+use crate::window_stage::viewport::StageEditorBridge;
+use scene_builder_core::definitions::racekeys;
+use scene_builder_core::definitions::NanoID;
+use scene_builder_core::package::project::Package;
+use scene_builder_core::package::ExportKind;
 
 pub(crate) enum DialogResult {
     Open(PathBuf),
     OpenSLAL(PathBuf),
     OpenOffset(PathBuf),
     SaveAs(PathBuf),
-    ExportDir { path: PathBuf, kind: ExportKind },
-    EnrichSlAnim(Vec<PathBuf>),
+    ExportDir {
+        path: PathBuf,
+        kind: ExportKind,
+    },
     EnrichFNIS(Vec<PathBuf>),
-    PickPositionHkx { tab: usize, event_idx: usize, path: PathBuf },
+    PickPositionHkx {
+        tab: usize,
+        event_idx: usize,
+        path: PathBuf,
+    },
     Cancelled,
 }
 
@@ -115,7 +122,10 @@ pub struct SceneBuilderApp {
 impl SceneBuilderApp {
     pub const APP_NAME: &'static str = constants::APP_TITLE;
 
-    pub(crate) fn graph_view<'a>(views: &'a mut HashMap<NanoID, GraphView>, id: &NanoID) -> &'a mut GraphView {
+    pub(crate) fn graph_view<'a>(
+        views: &'a mut HashMap<NanoID, GraphView>,
+        id: &NanoID,
+    ) -> &'a mut GraphView {
         views.entry(id.clone()).or_insert_with(GraphView::default)
     }
 
@@ -241,8 +251,7 @@ impl SceneBuilderApp {
             }
             PendingAction::Open => self.spawn_open_dialog(),
             PendingAction::ImportSLAL => self.spawn_slal_dialog(),
-            PendingAction::Quit => {
-            }
+            PendingAction::Quit => {}
         }
     }
 }

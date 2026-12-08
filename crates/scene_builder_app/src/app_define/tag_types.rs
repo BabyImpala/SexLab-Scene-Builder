@@ -1,10 +1,8 @@
 //! Scene/Stage Tag editor types and state.
 
-use std::sync::LazyLock;
-
-use scene_builder_core::project::tags::{all_official_tags, TagCategory};
-
 use crate::ui_base::colors;
+use scene_builder_core::definitions::tags::{all_official_tags, TagCategory};
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TagGroup {
@@ -23,7 +21,6 @@ pub enum TagGroup {
 }
 
 impl TagGroup {
-    /// Rank used to sort applied tags for display.
     pub fn rank(self) -> u8 {
         match self {
             TagGroup::Pose => 0,
@@ -114,9 +111,13 @@ impl From<TagCategory> for TagGroup {
 }
 
 /// Every built-in tag for the UI. Built from the core's single source of truth
-/// (`scene_builder_core::project::tags`); this crate keeps no list of its own.
+/// (`scene_builder_core::definitions::tags`)
 pub static OFFICIAL_TAGS: LazyLock<Vec<TagDef>> = LazyLock::new(|| {
     all_official_tags()
-        .map(|t| TagDef { name: t.name, group: t.category.into(), info: t.info })
+        .map(|t| TagDef {
+            name: t.name,
+            group: t.category.into(),
+            info: t.info,
+        })
         .collect()
 });

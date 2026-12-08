@@ -1,7 +1,7 @@
 //! Handles drawing the custom-drawn toolbar icons (CenterNodes, FitNodes, ArrangeNodes) for the graph canvas.
 
-use egui::{Color32, Pos2, Rect, Stroke};
 use crate::ui_base::sizing;
+use egui::{Color32, Pos2, Rect, Stroke};
 
 /// Icon types for the graph toolbar buttons.
 #[derive(Clone, Copy)]
@@ -35,14 +35,9 @@ pub(crate) fn toolbar_icon_button(
 // ─── Private Helpers ──────────────────────────────────────────────
 
 /// Draw a toolbar icon within the given rectangle.
-fn draw_toolbar_icon(
-    painter: &egui::Painter,
-    icon: GraphToolbarIcon,
-    rect: Rect,
-    color: Color32
-) {
+fn draw_toolbar_icon(painter: &egui::Painter, icon: GraphToolbarIcon, rect: Rect, color: Color32) {
     let c: Pos2 = rect.center();
-    let s: f32= rect.width().min(rect.height()) * 0.5;
+    let s: f32 = rect.width().min(rect.height()) * 0.5;
     let stroke: Stroke = Stroke::new((s * 0.22).max(1.1), color);
     match icon {
         GraphToolbarIcon::CenterNodes => {
@@ -76,14 +71,8 @@ fn draw_toolbar_icon(
                 (r.left(), r.bottom(), 1.0, -1.0),
                 (r.right(), r.bottom(), -1.0, -1.0),
             ] {
-                painter.line_segment(
-                    [Pos2::new(x, y), Pos2::new(x + dx * t, y)],
-                    stroke,
-                );
-                painter.line_segment(
-                    [Pos2::new(x, y), Pos2::new(x, y + dy * t)],
-                    stroke,
-                );
+                painter.line_segment([Pos2::new(x, y), Pos2::new(x + dx * t, y)], stroke);
+                painter.line_segment([Pos2::new(x, y), Pos2::new(x, y + dy * t)], stroke);
             }
         }
         GraphToolbarIcon::ArrangeNodes => {

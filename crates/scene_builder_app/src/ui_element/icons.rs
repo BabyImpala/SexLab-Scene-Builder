@@ -8,8 +8,8 @@
 //! - [`scene_status_icon()`] — Diamond (OK) or warning triangle for scene list entries
 //! - [`dirty_icon()`] — Document with save-status badge (checkmark or X)
 
-use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use crate::ui_base::colors;
+use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 
 // ─── Scene status icon ─────────────────────────────────────────────
 
@@ -86,7 +86,10 @@ pub fn dirty_icon(ui: &mut egui::Ui, dirty: bool, size: f32) -> egui::Response {
         for i in 0..2 {
             let y = doc_rect.min.y + doc_rect.height() * (0.32 + i as f32 * 0.26);
             painter.line_segment(
-                [Pos2::new(doc_rect.min.x + 3.0, y), Pos2::new(doc_rect.max.x - 3.0, y)],
+                [
+                    Pos2::new(doc_rect.min.x + 3.0, y),
+                    Pos2::new(doc_rect.max.x - 3.0, y),
+                ],
                 Stroke::new(1.0_f32, paper_col.gamma_multiply(0.7)),
             );
         }

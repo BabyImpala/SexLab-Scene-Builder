@@ -1,12 +1,12 @@
 use eframe::App;
 use egui::{Context, Key, KeyboardShortcut, Modifiers};
 
-use crate::app_main::app_base::SceneBuilderApp;
 use crate::app_main::app_base::PendingAction;
+use crate::app_main::app_base::SceneBuilderApp;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::panel_collapse;
-use scene_builder_core::project::package::ExportKind;
+use scene_builder_core::package::ExportKind;
 
 impl App for SceneBuilderApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
@@ -114,15 +114,17 @@ impl App for SceneBuilderApp {
             } else {
                 left_range.clamp(self.prefs.left_panel_width)
             };
-            let w = egui::lerp(sizing::RAIL_THICKNESS..=full_w, sizing::ease_out_cubic(left_open));
+            let w = egui::lerp(
+                sizing::RAIL_THICKNESS..=full_w,
+                sizing::ease_out_cubic(left_open),
+            );
             egui::SidePanel::left("left")
                 .resizable(false)
                 .exact_width(w)
                 .frame(left_frame)
                 .show(ctx, |ui| {
-                    let inner_w = full_w
-                        - f32::from(sizing::PANEL_MARGIN) * 2.0
-                        - sizing::PANEL_STROKE * 2.0;
+                    let inner_w =
+                        full_w - f32::from(sizing::PANEL_MARGIN) * 2.0 - sizing::PANEL_STROKE * 2.0;
                     let full = egui::vec2(inner_w, ui.available_height());
                     sizing::reveal_child(ui, full, |ui| self.left_panel(ui));
                 });
@@ -140,11 +142,9 @@ impl App for SceneBuilderApp {
             if left_range.is_below_min(w) {
                 // Dragged narrower than the minimum width: collapse instead.
                 self.set_left_panel_collapsed(true);
-            } else if let Some(new_w) = sizing::changed_enough_to_save(
-                w,
-                self.prefs.left_panel_width,
-                left_range,
-            ) {
+            } else if let Some(new_w) =
+                sizing::changed_enough_to_save(w, self.prefs.left_panel_width, left_range)
+            {
                 self.prefs.left_panel_width = new_w;
                 self.prefs.save();
             }
@@ -160,7 +160,7 @@ impl App for SceneBuilderApp {
             .show(ctx, |ui| {
                 if self.selected_scene.is_some() {
                     let inner_w = ui.available_width().max(sizing::MIN_INNER_DIM);
-                    
+
                     let panel_frame = egui::Frame::side_top_panel(&ctx.style())
                         .fill(colors::panel_bg(dark))
                         .stroke(panel_stroke)
@@ -319,7 +319,10 @@ impl App for SceneBuilderApp {
 
                 // Center: scene graph / "no scene" placeholder
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::new().inner_margin(egui::Margin::same(sizing::GRAPH_CANVAS_MARGIN)))
+                    .frame(
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(sizing::GRAPH_CANVAS_MARGIN)),
+                    )
                     .show_inside(ui, |ui| {
                         sizing::clamp_ui_to_available(ui);
                         self.center_panel(ui);

@@ -1,16 +1,16 @@
-use std::sync::{
-    {Arc, Mutex},
-    atomic::{AtomicBool, Ordering},
-};
-use egui::{Context, ViewportBuilder, ViewportCommand, ViewportId};
-use scene_builder_core::project::NanoID;
+use super::editor_form;
+use super::editor_states::{StageEditorAction, StageEditorState};
 use crate::app_main::app_base::SceneBuilderApp;
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::panel_collapse;
 use crate::window_graph::nodes_layout;
 use crate::window_stage::preview::{state::Shared, view::panel as preview_panel};
-use super::editor_form;
-use super::editor_states::{StageEditorAction, StageEditorState};
+use egui::{Context, ViewportBuilder, ViewportCommand, ViewportId};
+use scene_builder_core::definitions::NanoID;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    {Arc, Mutex},
+};
 
 /// Shared state between the main viewport and the stage editor child viewport.
 pub(crate) struct StageEditorBridge {
@@ -34,7 +34,11 @@ impl SceneBuilderApp {
             .get(stage_id)
             .map(|n| n.dest.len() > 1)
             .unwrap_or(false);
-        let stage_list = scene.stages.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
+        let stage_list = scene
+            .stages
+            .iter()
+            .map(|s| (s.id.clone(), s.name.clone()))
+            .collect();
         Some(StageEditorState::new(
             scene_id.clone(),
             stage.clone(),
@@ -90,7 +94,8 @@ impl SceneBuilderApp {
         // If the close signal was set on a previous frame, the child viewport's
         // callback has already had a chance to send ViewportCommand::Close.
         // Clean up our state now.
-        if self.stage_editor_close_signal
+        if self
+            .stage_editor_close_signal
             .as_ref()
             .map_or(false, |s| s.load(Ordering::Relaxed))
         {
@@ -155,12 +160,15 @@ impl SceneBuilderApp {
                         pending_action,
                         ..
                     } = &mut *b;
-                    let action = editor_form::editor_form(ui, editor, custom_tags, custom_position_tags);
+                    let action =
+                        editor_form::editor_form(ui, editor, custom_tags, custom_position_tags);
                     if action != StageEditorAction::None {
                         *pending_action = Some(action);
                     }
                     // Let the HKX preview follow what is being edited (all actors + active tab).
-                    let changed = snapshot.lock().map_or(false, |mut s| s.update(&editor.draft, editor.active_tab));
+                    let changed = snapshot
+                        .lock()
+                        .map_or(false, |mut s| s.update(&editor.draft, editor.active_tab));
                     if changed {
                         ui.ctx().request_repaint();
                     }
@@ -244,12 +252,20 @@ fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<
     let outer = || {
         egui::Frame::new()
             .fill(ctx.style().visuals.panel_fill)
-            .inner_margin(egui::Margin { left: 0, right: gap, top: gap, bottom: gap })
+            .inner_margin(egui::Margin {
+                left: 0,
+                right: gap,
+                top: gap,
+                bottom: gap,
+            })
     };
     let card = |margin: i8| {
         egui::Frame::side_top_panel(&ctx.style())
             .fill(colors::panel_bg(dark))
-            .stroke(egui::Stroke::new(sizing::PANEL_STROKE, colors::border(dark)))
+            .stroke(egui::Stroke::new(
+                sizing::PANEL_STROKE,
+                colors::border(dark),
+            ))
             .inner_margin(egui::Margin::same(margin))
     };
     match preview.filter(|_| b.preview_open) {

@@ -1,13 +1,8 @@
-use egui::Color32;
 use super::color_structs::{
-    SexFlagChipColors,
-    SexFlagChipChildColors,
-    GraphColors,
-    Palette,
-    TagChipColors,
-    TagGroupChildColors,
-    TagGroupColors
+    GraphColors, Palette, SexFlagChipChildColors, SexFlagChipColors, TagChipColors,
+    TagGroupChildColors, TagGroupColors,
 };
+use egui::Color32;
 
 pub fn palette() -> Palette {
     let accent = Color32::from_rgb(0x5b, 0x9b, 0xd5);
@@ -19,11 +14,11 @@ pub fn palette() -> Palette {
         accent,
         accent_hover: Color32::from_rgb(0x7e, 0xb0, 0xdf),
         text_strong: Color32::from_rgba_unmultiplied(255, 255, 255, 217), // ~0.85
-        text_muted: Color32::from_rgba_unmultiplied(255, 255, 255, 166), // ~0.65
-        border: Color32::from_rgba_unmultiplied(255, 255, 255, 46), // ~0.18
+        text_muted: Color32::from_rgba_unmultiplied(255, 255, 255, 166),  // ~0.65
+        border: Color32::from_rgba_unmultiplied(255, 255, 255, 46),       // ~0.18
         border_strong: Color32::from_rgba_unmultiplied(255, 255, 255, 64),
         hover_fill: Color32::from_rgba_unmultiplied(255, 255, 255, 20), // ~0.08
-        input_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 20), // ~0.08
+        input_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 20),   // ~0.08
         styled_input_bg: Color32::from_rgb(18, 18, 22),
         styled_input_border: Color32::from_gray(100),
         hint_text: Color32::from_gray(115),

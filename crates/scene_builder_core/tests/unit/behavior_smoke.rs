@@ -1,4 +1,7 @@
 use super::*;
+use crate::behavior_gen::animlist::AnimLine;
+use crate::behavior_gen::hkx_pack::{xml_to_hkx_bytes, HkxPackError};
+use havok_classes::Classes;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
@@ -29,15 +32,12 @@ fn assert_pack_matches_fixture(pack: &str, race: &str, list_name: &str, hkx_name
         reference.display()
     );
 
-    let tmp = std::env::temp_dir().join(format!(
-        "slsb-beh-unit-{}",
-        {
-            let mut h = DefaultHasher::new();
-            (pack, list_name).hash(&mut h);
-            std::time::SystemTime::now().hash(&mut h);
-            h.finish()
-        }
-    ));
+    let tmp = std::env::temp_dir().join(format!("slsb-beh-unit-{}", {
+        let mut h = DefaultHasher::new();
+        (pack, list_name).hash(&mut h);
+        std::time::SystemTime::now().hash(&mut h);
+        h.finish()
+    }));
     let _ = fs::remove_dir_all(&tmp);
     let pack_dir = tmp
         .join("meshes")
@@ -100,17 +100,17 @@ fn billy_slp_corpus_byte_identical() {
         }
     };
     if !corpus.is_dir() {
-        panic!("SLSB_BEHAVIOR_CORPUS is not a directory: {}", corpus.display());
+        panic!(
+            "SLSB_BEHAVIOR_CORPUS is not a directory: {}",
+            corpus.display()
+        );
     }
 
-    let tmp = std::env::temp_dir().join(format!(
-        "slsb-beh-corpus-{}",
-        {
-            let mut h = DefaultHasher::new();
-            std::time::SystemTime::now().hash(&mut h);
-            h.finish()
-        }
-    ));
+    let tmp = std::env::temp_dir().join(format!("slsb-beh-corpus-{}", {
+        let mut h = DefaultHasher::new();
+        std::time::SystemTime::now().hash(&mut h);
+        h.finish()
+    }));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 
@@ -208,10 +208,7 @@ fn anpack_user_list_regenerates_byte_identical_behavior() {
         return;
     }
 
-    let tmp = std::env::temp_dir().join(format!(
-        "slsb_anpack_smoke_{}",
-        std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("slsb_anpack_smoke_{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     let pack_dir = tmp
         .join("meshes")
@@ -227,7 +224,8 @@ fn anpack_user_list_regenerates_byte_identical_behavior() {
     let gen = fs::read(&out).unwrap();
     let reference = fs::read(&ref_hkx).unwrap();
     assert_eq!(
-        gen, reference,
+        gen,
+        reference,
         "AnPack Behavior must be byte-identical to user/reference output (gen={}B ref={}B)",
         gen.len(),
         reference.len()
@@ -262,9 +260,120 @@ fn lesbiandd_xml_object_order_matches_reference() {
         gen_seq.len(),
         ref_seq.len()
     );
+    assert!(mism.is_empty(), "first object-order mismatches: {:?}", mism);
+}
+
+const INLINE_LIST: &str = "Version V1.0\n\
+b -md ev_a_s1 anim_a_s1.hkx\n\
+b -a,Tn ev_b_s1 anim_b_s1.hkx\n\
+b -md ev_c_s2 anim_c_s2.hkx\n";
+
+fn inline_xml() -> (String, Vec<AnimLine>) {
+    let lines = parse_animlist(INLINE_LIST).unwrap();
+    let fixed = fixed_events_for_race("character");
+    (build_behavior_xml("TestPack", &lines, &fixed), lines)
+}
+
+/// Template/pointer mistakes fail here instead of at pack time (or silently).
+#[test]
+fn generated_xml_parses_and_graph_validates() {
+    let (xml, _) = inline_xml();
+    // Packing parses the XML and runs the checked sort, so it validates the graph.
+    let bytes = xml_to_hkx_bytes(&xml).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!bytes.is_empty());
+}
+
+/// Assert on typed classes rather than string-matching the XML.
+#[test]
+fn generated_graph_has_expected_clips_and_state_machines() {
+    let (xml, lines) = inline_xml();
+    let classes: serde_hkx_features::ClassMap = serde_hkx::from_str(&xml).expect("parse");
+
+    let clip_paths: Vec<String> = classes
+        .values()
+        .filter_map(|c| match c {
+            Classes::hkbClipGenerator(g) => Some(g.m_animationName.to_string()),
+            _ => None,
+        })
+        .collect();
+    for l in &lines {
+        let want = format!(r"Animations\TestPack\{}", l.file);
+        assert!(
+            clip_paths.iter().any(|p| p == &want),
+            "no hkbClipGenerator for {want}; have {clip_paths:?}"
+        );
+    }
+
     assert!(
-        mism.is_empty(),
-        "first object-order mismatches: {:?}",
-        mism
+        classes
+            .values()
+            .any(|c| matches!(c, Classes::hkbStateMachine(_))),
+        "no hkbStateMachine"
+    );
+    assert!(
+        classes
+            .values()
+            .any(|c| matches!(c, Classes::hkbStateMachineStateInfo(_))),
+        "no hkbStateMachineStateInfo"
+    );
+}
+
+/// Pack in memory, parse the bytes back, expect the same class count; packing
+/// must be deterministic.
+#[test]
+fn packed_hkx_round_trips() {
+    let (xml, _) = inline_xml();
+    let expected = serde_hkx::from_str::<serde_hkx_features::ClassMap>(&xml)
+        .expect("parse xml")
+        .len();
+    let bytes = xml_to_hkx_bytes(&xml).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(&bytes[4..8], &[0x10, 0xC0, 0xC0, 0x10], "HKX magic");
+    let back: serde_hkx_features::ClassMap = serde_hkx::from_bytes(&bytes).expect("reparse hkx");
+    assert_eq!(back.len(), expected);
+    assert_eq!(bytes, xml_to_hkx_bytes(&xml).unwrap());
+}
+
+#[test]
+fn dangling_pointer_is_rejected() {
+    let (xml, _) = inline_xml();
+    // Point the first hkbClipGenerator's triggers at an object that does not exist.
+    let broken = xml.replacen(
+        "<hkparam name=\"triggers\">#",
+        "<hkparam name=\"triggers\">#9999",
+        1,
+    );
+    assert!(matches!(
+        xml_to_hkx_bytes(&broken),
+        Err(HkxPackError::Parse(_) | HkxPackError::GraphInvalid(_))
+    ));
+}
+
+/// Readable line diff against a reference FNIS XML (skips when the sample is absent).
+#[test]
+fn lesbiandd_xml_diff_against_reference() {
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/behavior_samples");
+    let (Ok(list), Ok(ref_xml)) = (
+        fs::read_to_string(samples.join("pplus_lesbiandd_List.txt")),
+        fs::read_to_string(samples.join("pplus_lesbiandd_Behavior.xml")),
+    ) else {
+        eprintln!("skip: research/behavior_samples missing");
+        return;
+    };
+    let lines = parse_animlist(&list).unwrap();
+    let gen = build_behavior_xml(
+        "Billyy_HumanLesbianDD",
+        &lines,
+        &fixed_events_for_race("character"),
+    );
+    let d = serde_hkx_features::diff::diff(&ref_xml, &gen, false);
+    let changed: Vec<&str> = d
+        .lines()
+        .filter(|l| l.starts_with('+') || l.starts_with('-'))
+        .take(40)
+        .collect();
+    assert!(
+        changed.is_empty(),
+        "XML differs from reference:\n{}",
+        changed.join("\n")
     );
 }

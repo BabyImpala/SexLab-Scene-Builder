@@ -1,9 +1,9 @@
 //! Bottom-left toast notifications.
 
-use egui::{Color32, RichText};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use egui::{Color32, RichText};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
@@ -67,7 +67,9 @@ impl Toasts {
         if self.items.is_empty() {
             return;
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(constants::TOAST_REPAINT_MS));
+        ctx.request_repaint_after(std::time::Duration::from_millis(
+            constants::TOAST_REPAINT_MS,
+        ));
 
         let mut dismiss: Option<usize> = None;
         egui::Area::new(egui::Id::new("toast_stack"))

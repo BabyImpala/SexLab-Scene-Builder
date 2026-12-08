@@ -1,13 +1,12 @@
+use super::app_base::{DialogResult, ExportConfirm, SceneBuilderApp};
+use crate::app_prefs::constants;
+use crate::ui_element::progress_track::{ChannelProgress, JobEvent, JobUi};
+use egui::Context;
 use log::{error, info};
+use scene_builder_core::package;
+use scene_builder_core::Progress;
 use std::path::PathBuf;
 use std::thread;
-use egui::Context;
-use scene_builder_core::Progress;
-use scene_builder_core::project::package;
-use scene_builder_core::project::package::{ExportKind, Package};
-use crate::app_prefs::constants;
-use crate::ui_element::progress_track::{JobUi, JobEvent, ChannelProgress};
-use super::app_base::{DialogResult, ExportConfirm, SceneBuilderApp};
 
 impl SceneBuilderApp {
     pub(crate) fn save_project(&mut self, save_as: bool) {
@@ -30,7 +29,7 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn request_export(&mut self, kind: ExportKind) {
+    pub(crate) fn request_export(&mut self, kind: package::ExportKind) {
         if self.prefs.hide_export_clip_tip {
             self.spawn_export_dialog(kind);
         } else {
@@ -41,11 +40,9 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn export_dir_chosen(&mut self, path: PathBuf, kind: ExportKind) {
+    pub(crate) fn export_dir_chosen(&mut self, path: PathBuf, kind: package::ExportKind) {
         let (_, write_roots) = self.package.resolve_export_paths(&path, kind);
-        let would_merge = write_roots
-            .iter()
-            .any(|p| package::dir_nonempty(p));
+        let would_merge = write_roots.iter().any(|p| package::dir_nonempty(p));
         if would_merge && !self.prefs.hide_export_merge_warn {
             self.export_confirm = Some(ExportConfirm::Merge {
                 path,
@@ -57,7 +54,7 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn start_export(&mut self, parent: PathBuf, kind: ExportKind) {
+    pub(crate) fn start_export(&mut self, parent: PathBuf, kind: package::ExportKind) {
         let pack = self.package.clone();
         let tx = self.job_tx.clone();
         self.job = JobUi {
@@ -108,46 +105,13 @@ impl SceneBuilderApp {
             let progress = ChannelProgress::new(tx.clone());
             progress.set_title("Import SLAL pack");
             progress.set_message("Reading pack…");
-            match Package::from_slal_pack(dir, Some(&progress))
-            {
+            match package::project::Package::import_slal_pack_enriched(dir, Some(&progress)) {
                 Ok(pack) => {
                     let n = pack.scenes.len();
                     let _ = tx.send(JobEvent::PackageUpdated {
                         package: pack,
                         message: format!("Imported {n} scene(s) from SLAL pack"),
                         dirty: false, // Fresh SLAL import: new baseline, not an unsaved edit.
-                    });
-                }
-                Err(e) => {
-                    let _ = tx.send(JobEvent::Finished {
-                        ok: false,
-                        message: e,
-                    });
-                }
-            }
-        });
-    }
-
-    pub(crate) fn start_enrich_slanim(&mut self, paths: Vec<PathBuf>) {
-        let mut pack = self.package.clone();
-        let tx = self.job_tx.clone();
-        self.job = JobUi {
-            active: true,
-            title: "Enrich SLAnim".into(),
-            message: "Reading sources…".into(),
-            fraction: constants::PROGRESS_ENRICH_SLANIM,
-        };
-        thread::spawn(move || {
-            let progress = ChannelProgress::new(tx.clone());
-            progress.set_title("Enrich SLAnim");
-            progress.set_message("Applying…");
-            match pack.enrich_from_slanim_paths(&paths) {
-                Ok(summary) => {
-                    let msg = summary.message();
-                    let _ = tx.send(JobEvent::PackageUpdated {
-                        package: pack,
-                        message: msg,
-                        dirty: true, // Enrich-in-place modifies the working package.
                     });
                 }
                 Err(e) => {
@@ -177,7 +141,7 @@ impl SceneBuilderApp {
             let progress = ChannelProgress::new(tx.clone());
             progress.set_title("Enrich FNIS");
             progress.set_message("Applying…");
-            match pack.enrich_from_fnis_paths(&paths) {
+            match pack.enrich_from_fnis_animlists(&paths) {
                 Ok(summary) => {
                     let msg = summary.message_fnis();
                     let _ = tx.send(JobEvent::PackageUpdated {
@@ -218,7 +182,11 @@ impl SceneBuilderApp {
                         info!("{message}");
                     }
                 }
-                JobEvent::PackageUpdated { package, message, dirty } => {
+                JobEvent::PackageUpdated {
+                    package,
+                    message,
+                    dirty,
+                } => {
                     self.package = package;
                     self.dirty = dirty;
                     self.job.active = false;
@@ -237,7 +205,7 @@ impl SceneBuilderApp {
 
         while let Ok(ev) = self.dialog_rx.try_recv() {
             match ev {
-                DialogResult::Open(path) => match Package::load_from_path(path) {
+                DialogResult::Open(path) => match package::project::Package::load_from_path(path) {
                     Ok(pack) => {
                         self.package = pack;
                         self.dirty = false;
@@ -281,7 +249,6 @@ impl SceneBuilderApp {
                     }
                 },
                 DialogResult::ExportDir { path, kind } => self.export_dir_chosen(path, kind),
-                DialogResult::EnrichSlAnim(paths) => self.start_enrich_slanim(paths),
                 DialogResult::EnrichFNIS(paths) => self.start_enrich_fnis(paths),
                 DialogResult::PickPositionHkx {
                     tab,
@@ -308,7 +275,15 @@ impl SceneBuilderApp {
                     // so the preview can find them by name.
                     self.hkx_index.add_file(&path);
                     if let Some(dir) = path.parent() {
-                        self.hkx_index.add_dir(dir, false, crate::window_stage::preview::viewport_id::repaint_hook(ctx, self.stage_editor_viewport_id.unwrap_or(egui::ViewportId::ROOT)));
+                        self.hkx_index.add_dir(
+                            dir,
+                            false,
+                            crate::window_stage::preview::viewport_id::repaint_hook(
+                                ctx,
+                                self.stage_editor_viewport_id
+                                    .unwrap_or(egui::ViewportId::ROOT),
+                            ),
+                        );
                     }
                 }
                 DialogResult::Cancelled => {}

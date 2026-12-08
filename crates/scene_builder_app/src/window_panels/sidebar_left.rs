@@ -1,10 +1,10 @@
-use egui::RichText;
-use scene_builder_core::project::NanoID;
 use crate::app_main::app_base::SceneBuilderApp;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::icons;
 use crate::ui_element::panel_collapse::{self, Chevron};
+use egui::RichText;
+use scene_builder_core::definitions::NanoID;
 
 impl SceneBuilderApp {
     /// Left column: package info + scene list. The body is pinned to the panel's width so long
@@ -21,7 +21,11 @@ impl SceneBuilderApp {
             egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
         );
         let header_resp = ui
-            .interact(header_rect, ui.id().with("left_panel_header"), egui::Sense::click())
+            .interact(
+                header_rect,
+                ui.id().with("left_panel_header"),
+                egui::Sense::click(),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text("Hide panel");
         panel_collapse::paint_rail_header(
@@ -43,6 +47,7 @@ impl SceneBuilderApp {
         let muted = colors::text_muted(ui.visuals().dark_mode);
         for (value, hint) in [
             (&mut self.package.pack_name, "Package Name"),
+            (&mut self.package.anim_dir_name, "AnimDir Name"),
             (&mut self.package.pack_author, "Author Name"),
             (&mut self.package.pack_version, "Pack Version"),
         ] {
@@ -89,10 +94,12 @@ impl SceneBuilderApp {
                         ui.horizontal(|ui| {
                             // Long scene names get an ellipsis instead of widening the panel.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                            icons::scene_status_icon(ui, scene.has_warnings, sizing::SCENE_STATUS_ICON_SIZE);
-                            let resp = ui
-                                .selectable_label(selected, &label)
-                                .on_hover_text(&label);
+                            icons::scene_status_icon(
+                                ui,
+                                scene.has_warnings,
+                                sizing::SCENE_STATUS_ICON_SIZE,
+                            );
+                            let resp = ui.selectable_label(selected, &label).on_hover_text(&label);
                             if resp.clicked() {
                                 to_select = Some(id.clone());
                             }

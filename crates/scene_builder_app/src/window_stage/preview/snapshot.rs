@@ -1,6 +1,6 @@
 //! What the stage editor tells the preview about the stage being edited.
 
-use scene_builder_core::project::stage::Stage;
+use scene_builder_core::package::project::scene::stage::Stage;
 
 /// The stage being edited, as far as the preview cares.
 #[derive(Clone, Default)]

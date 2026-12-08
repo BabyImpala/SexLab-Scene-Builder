@@ -1,10 +1,10 @@
 //! Handles drawing the custom-drawn node header icons in each node rectangle (shown on hover).
 
-use egui::{Color32, FontId, Pos2, Rect, Stroke};
-use scene_builder_core::project::stage::Stage;
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
+use egui::{Color32, FontId, Pos2, Rect, Stroke};
+use scene_builder_core::package::project::scene::stage::Stage;
 
 /// Button types in the node card header.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,7 +29,10 @@ pub(crate) fn draw_node_header_buttons(
     let header_h = (sizing::NODE_HEADER_H * z).max(1.0);
     let pad = (6.0 * z).max(2.0);
     let gap = (3.0 * z).clamp(1.0, 3.0);
-    let mut btn_size = (sizing::NODE_ICON_HIT * z).clamp(7.0, sizing::NODE_ICON_HIT).min(header_h - 2.0).max(6.0);
+    let mut btn_size = (sizing::NODE_ICON_HIT * z)
+        .clamp(7.0, sizing::NODE_ICON_HIT)
+        .min(header_h - 2.0)
+        .max(6.0);
     let mut root_font_sz = (12.0 * z).clamp(8.0, 12.0);
     let mut root_font = FontId::proportional(root_font_sz);
     let mut root_w = painter
@@ -52,8 +55,16 @@ pub(crate) fn draw_node_header_buttons(
     let entries: [(NodeHeaderButton, &str, Color32); 5] = [
         (NodeHeaderButton::Edit, "Edit", colors::GRAPH_NODE_TEXT),
         (NodeHeaderButton::Clone, "Clone", colors::GRAPH_NODE_TEXT),
-        (NodeHeaderButton::CloneTo, "Clone to…", colors::GRAPH_NODE_TEXT),
-        (NodeHeaderButton::Root, constants::INFO_MARK_AS_ROOT, colors::GRAPH_NODE_TEXT),
+        (
+            NodeHeaderButton::CloneTo,
+            "Clone to…",
+            colors::GRAPH_NODE_TEXT,
+        ),
+        (
+            NodeHeaderButton::Root,
+            constants::INFO_MARK_AS_ROOT,
+            colors::GRAPH_NODE_TEXT,
+        ),
         (NodeHeaderButton::Delete, "Delete", colors::BTN_DANGER),
     ];
 
@@ -135,14 +146,8 @@ fn draw_node_header_icon(
             let e0 = Pos2::new(c.x + s * 0.15, c.y - s * 0.55);
             let e1 = Pos2::new(c.x + s * 0.55, c.y - s * 0.15);
             painter.line_segment([e0, e1], stroke);
-            painter.line_segment(
-                [Pos2::new(c.x + s * 0.05, c.y - s * 0.35), e0],
-                stroke,
-            );
-            painter.line_segment(
-                [Pos2::new(c.x + s * 0.35, c.y - s * 0.05), e1],
-                stroke,
-            );
+            painter.line_segment([Pos2::new(c.x + s * 0.05, c.y - s * 0.35), e0], stroke);
+            painter.line_segment([Pos2::new(c.x + s * 0.35, c.y - s * 0.05), e1], stroke);
         }
         NodeHeaderButton::Clone => {
             // Two overlapping squares

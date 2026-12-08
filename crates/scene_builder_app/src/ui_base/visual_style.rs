@@ -1,10 +1,10 @@
 //! egui Style and Visuals configuration and apply-ing for the theme.
 
-use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, Style, TextStyle, Visuals};
-use egui::style::WidgetVisuals;
-use crate::app_prefs::constants;
 use super::colors;
 use super::sizing;
+use crate::app_prefs::constants;
+use egui::style::WidgetVisuals;
+use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, Style, TextStyle, Visuals};
 
 // Apply the theme style to the given egui context.
 pub(crate) fn apply_styling(ctx: &egui::Context, dark: bool) {
@@ -30,16 +30,18 @@ fn style(dark: bool) -> Style {
         TextStyle::Small,
         FontId::new(sizing::TEXT_SIZE_SMALL, FontFamily::Proportional),
     );
-    style
-        .text_styles
-        .insert(TextStyle::Body, FontId::new(sizing::TEXT_SIZE_BODY, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Body,
+        FontId::new(sizing::TEXT_SIZE_BODY, FontFamily::Proportional),
+    );
     style.text_styles.insert(
         TextStyle::Button,
         FontId::new(sizing::TEXT_SIZE_BODY, FontFamily::Proportional),
     );
-    style
-        .text_styles
-        .insert(TextStyle::Heading, FontId::new(sizing::TEXT_SIZE_HEADING, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Heading,
+        FontId::new(sizing::TEXT_SIZE_HEADING, FontFamily::Proportional),
+    );
     style.text_styles.insert(
         TextStyle::Monospace,
         FontId::new(sizing::TEXT_SIZE_MONO, FontFamily::Monospace),
@@ -87,14 +89,24 @@ fn visuals(dark: bool) -> Visuals {
         }
     };
     v.popup_shadow = v.window_shadow;
-    v.selection.bg_fill = Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), constants::SELECTION_ALPHA);
+    v.selection.bg_fill = Color32::from_rgba_unmultiplied(
+        p.accent.r(),
+        p.accent.g(),
+        p.accent.b(),
+        constants::SELECTION_ALPHA,
+    );
     v.selection.stroke = Stroke::new(1.0_f32, p.accent);
 
     v.widgets.noninteractive = widget(p.panel_bg, p.shell_bg, p.border, p.text_muted);
     v.widgets.inactive = widget(p.input_bg, p.panel_bg, p.border, p.text_strong);
     v.widgets.hovered = widget(p.hover_fill, p.hover_fill, p.accent_hover, p.text_strong);
     v.widgets.active = widget(
-        Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), constants::ACTIVE_WIDGET_ALPHA),
+        Color32::from_rgba_unmultiplied(
+            p.accent.r(),
+            p.accent.g(),
+            p.accent.b(),
+            constants::ACTIVE_WIDGET_ALPHA,
+        ),
         p.hover_fill,
         p.accent,
         p.text_strong,

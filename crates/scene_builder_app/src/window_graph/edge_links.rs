@@ -1,8 +1,8 @@
 //! Rendering and routing utils for edge-to-edge links in the graph canvas.
 
-use egui::{Pos2, Stroke, Vec2};
 use crate::app_prefs::constants;
 use crate::ui_base::sizing;
+use egui::{Pos2, Stroke, Vec2};
 
 /// The sides of a node rectangle eligible as port for edge-to-edge links.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,12 +74,7 @@ where
 }
 
 /// Draw an edge-to-edge link with an arrowhead at the end.
-pub(crate) fn draw_edge_path(
-    painter: &egui::Painter,
-    path: &[Pos2],
-    stroke: Stroke,
-    zoom: f32
-) {
+pub(crate) fn draw_edge_path(painter: &egui::Painter, path: &[Pos2], stroke: Stroke, zoom: f32) {
     if path.len() < 2 {
         return;
     }
@@ -92,8 +87,16 @@ pub(crate) fn draw_edge_path(
         let dir = dir.normalized();
         let side = Vec2::new(-dir.y, dir.x);
         // The arrowhead size scales with zoom level for consistent appearance.
-        let len = sizing::EDGE_ARROW_LEN * zoom.clamp(constants::EDGE_STROKE_ZOOM_MIN, constants::EDGE_STROKE_ZOOM_MAX);
-        let half_h = sizing::EDGE_ARROW_HALF_H * zoom.clamp(constants::EDGE_STROKE_ZOOM_MIN, constants::EDGE_STROKE_ZOOM_MAX);
+        let len = sizing::EDGE_ARROW_LEN
+            * zoom.clamp(
+                constants::EDGE_STROKE_ZOOM_MIN,
+                constants::EDGE_STROKE_ZOOM_MAX,
+            );
+        let half_h = sizing::EDGE_ARROW_HALF_H
+            * zoom.clamp(
+                constants::EDGE_STROKE_ZOOM_MIN,
+                constants::EDGE_STROKE_ZOOM_MAX,
+            );
         let p1 = tip - dir * len + side * half_h;
         let p2 = tip - dir * len - side * half_h;
         painter.add(egui::Shape::convex_polygon(
@@ -114,12 +117,18 @@ pub(crate) fn best_port(pos: Pos2, target_center: Pos2) -> (Pos2, Side) {
     let dy = d.y.abs() / (sizing::NODE_CARD_H * 0.5).max(0.001);
     if dx >= dy {
         if d.x >= 0.0 {
-            (pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H * 0.5), Side::Right)
+            (
+                pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H * 0.5),
+                Side::Right,
+            )
         } else {
             (pos + Vec2::new(0.0, sizing::NODE_CARD_H * 0.5), Side::Left)
         }
     } else if d.y >= 0.0 {
-        (pos + Vec2::new(sizing::NODE_CARD_W * 0.5, sizing::NODE_CARD_H), Side::Bottom)
+        (
+            pos + Vec2::new(sizing::NODE_CARD_W * 0.5, sizing::NODE_CARD_H),
+            Side::Bottom,
+        )
     } else {
         (pos + Vec2::new(sizing::NODE_CARD_W * 0.5, 0.0), Side::Top)
     }
@@ -147,10 +156,7 @@ pub(crate) fn dist_to_polyline(p: Pos2, path: &[Pos2]) -> f32 {
 // ─── Private Helpers ──────────────────────────────────────────────
 
 /// Make round the corners of a connecting line to avoid overlap.
-fn rounded_polyline(
-    points: &[Pos2],
-    radius: f32
-) -> Vec<Pos2> {
+fn rounded_polyline(points: &[Pos2], radius: f32) -> Vec<Pos2> {
     if points.len() < 3 {
         return points.to_vec();
     }

@@ -1,10 +1,10 @@
-use egui::{Context, RichText};
-use scene_builder_core::project::NanoID;
+use super::app_base::{ExportConfirm, PendingAction, SceneBuilderApp};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::toasts::ToastKind;
-use super::app_base::{ExportConfirm, PendingAction, SceneBuilderApp};
+use egui::{Context, RichText};
+use scene_builder_core::definitions::NanoID;
 
 /// Body of the "required animation clips" tip shown before the first Pandora export.
 fn pandora_clip_warning(ui: &mut egui::Ui, fnis_mod: &str) {
@@ -110,7 +110,10 @@ impl SceneBuilderApp {
                     if let Some(proceed) = decided {
                         let dont_show = matches!(
                             keep.as_ref(),
-                            Some(ExportConfirm::Tip { dont_show: true, .. })
+                            Some(ExportConfirm::Tip {
+                                dont_show: true,
+                                ..
+                            })
                         );
                         if dont_show {
                             self.prefs.hide_export_clip_tip = true;
@@ -152,7 +155,10 @@ impl SceneBuilderApp {
                     if let Some(proceed) = decided {
                         let dont_show = matches!(
                             keep.as_ref(),
-                            Some(ExportConfirm::Merge { dont_show: true, .. })
+                            Some(ExportConfirm::Merge {
+                                dont_show: true,
+                                ..
+                            })
                         );
                         if dont_show {
                             self.prefs.hide_export_merge_warn = true;
@@ -340,7 +346,11 @@ impl SceneBuilderApp {
                 .resizable(false)
                 .open(&mut self.show_about)
                 .show(ctx, |ui| {
-                    ui.label(format!("{} {}", constants::APP_TITLE, env!("CARGO_PKG_VERSION")));
+                    ui.label(format!(
+                        "{} {}",
+                        constants::APP_TITLE,
+                        env!("CARGO_PKG_VERSION")
+                    ));
                     ui.label("Apache-2.0 — Scrab and contributors");
                     if ui.link(constants::REPO_URL).clicked() {
                         let _ = open::that(constants::REPO_URL);

@@ -43,7 +43,10 @@ pub(crate) fn render_stage_tags_card(
                         has_tags,
                         egui::Button::new(RichText::new("Clear all").small()).small(),
                     );
-                    if btn.on_hover_text("Remove every tag applied to this stage").clicked() {
+                    if btn
+                        .on_hover_text("Remove every tag applied to this stage")
+                        .clicked()
+                    {
                         state.draft.tags.clear();
                     }
                 });

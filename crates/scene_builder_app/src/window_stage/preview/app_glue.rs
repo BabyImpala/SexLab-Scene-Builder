@@ -16,12 +16,15 @@ impl SceneBuilderApp {
     /// Expand the preview panel of the open stage editor, creating the preview on first use.
     /// `tab`/`event_idx` is the position and event the user asked about.
     pub(crate) fn open_hkx_preview(&mut self, ctx: &Context, tab: usize, event_idx: usize) {
-        let Some(viewport) = self.stage_editor_viewport_id else { return };
+        let Some(viewport) = self.stage_editor_viewport_id else {
+            return;
+        };
         if !std::mem::replace(&mut self.hkx_roots_scanned, true) {
             for root in &self.prefs.hkx_roots {
                 let dir = PathBuf::from(root);
                 if dir.is_dir() {
-                    self.hkx_index.add_dir(&dir, true, repaint_hook(ctx, viewport));
+                    self.hkx_index
+                        .add_dir(&dir, true, repaint_hook(ctx, viewport));
                 }
             }
         }

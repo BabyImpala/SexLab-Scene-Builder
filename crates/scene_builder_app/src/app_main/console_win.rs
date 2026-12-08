@@ -1,12 +1,12 @@
 //! Optional Windows console for log output.
 
+use crate::app_prefs::constants;
 use std::{
     fs::OpenOptions,
-    io::{Write, Result},
+    io::{Result, Write},
     sync::atomic::{AtomicBool, Ordering},
     sync::Mutex,
 };
-use crate::app_prefs::constants;
 
 static CONSOLE_VISIBLE: AtomicBool = AtomicBool::new(false);
 static CONSOLE_OUT: Mutex<Option<std::fs::File>> = Mutex::new(None);
@@ -34,7 +34,11 @@ pub fn show() -> bool {
         let title = to_wide(&format!("{} - Console", constants::APP_TITLE));
         SetConsoleTitleW(title.as_ptr());
     }
-    let file = OpenOptions::new().write(true).read(true).open("CONOUT$").ok();
+    let file = OpenOptions::new()
+        .write(true)
+        .read(true)
+        .open("CONOUT$")
+        .ok();
     if let Ok(mut slot) = CONSOLE_OUT.lock() {
         *slot = file;
     }

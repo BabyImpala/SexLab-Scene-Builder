@@ -1,7 +1,7 @@
-use rfd::FileDialog;
-use std::thread;
-use scene_builder_core::project::package::ExportKind;
 use super::app_base::{DialogResult, SceneBuilderApp};
+use rfd::FileDialog;
+use scene_builder_core::package::ExportKind;
+use std::thread;
 
 impl SceneBuilderApp {
     pub(crate) fn spawn_open_dialog(&self) {
@@ -86,19 +86,6 @@ impl SceneBuilderApp {
             let _ = match path {
                 Some(p) => tx.send(DialogResult::ExportDir { path: p, kind }),
                 None => tx.send(DialogResult::Cancelled),
-            };
-        });
-    }
-
-    pub(crate) fn spawn_enrich_slanim(&self) {
-        let tx = self.dialog_tx.clone();
-        thread::spawn(move || {
-            let paths = FileDialog::new()
-                .add_filter("Source / text", &["txt", "json", "xml"])
-                .pick_files();
-            let _ = match paths {
-                Some(p) if !p.is_empty() => tx.send(DialogResult::EnrichSlAnim(p)),
-                _ => tx.send(DialogResult::Cancelled),
             };
         });
     }
