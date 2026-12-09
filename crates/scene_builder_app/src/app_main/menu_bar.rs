@@ -34,7 +34,7 @@ impl SceneBuilderApp {
                     ui.close_menu();
                 }
                 ui.separator();
-                if ui.button("Import SLAL pack…").clicked() {
+                if ui.button("Import SLAL…").clicked() {
                     self.request_if_clean(PendingAction::ImportSLAL);
                     ui.close_menu();
                 }

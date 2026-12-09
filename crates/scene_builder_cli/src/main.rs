@@ -72,7 +72,7 @@ fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
     out_path.set_extension("slsb.json");
     println!("Converting {} to {}", in_path.display(), out_path.display());
 
-    let mut project = Package::parse_slal_json(in_path)?;
+    let mut project = Package::import_slal_pack_enriched(in_path, None)?;
     project.write(out_path)
 }
 

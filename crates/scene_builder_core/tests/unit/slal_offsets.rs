@@ -189,3 +189,66 @@ fn invisfurn_falls_back_to_scene_name_and_pack_name() {
         None
     );
 }
+
+#[test]
+fn invisfurn_furniture_types_maps_all_categories_and_skips_non_invis() {
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Anubs Invisible Furniture",
+            "Anubs Adult Table (Invisible)",
+            &tags(&["InvisFurn", "Table"])
+        ),
+        Some(tags(&["Table"]))
+    );
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Anubs Invisible Furniture",
+            "Anubs Counter Barstool (Invisible)",
+            &tags(&["InvisFurn", "Counter"])
+        ),
+        Some(tags(&["TableCounter"]))
+    );
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Anubs Invisible Furniture",
+            "Anubs  Wall Front",
+            &tags(&["Anubs", "Standing", "wall"])
+        ),
+        Some(tags(&["Wall", "Railing"]))
+    );
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Anubs Invisible Furniture",
+            "Anubs Adult Bed (invisible)",
+            &tags(&["Anubs", "Cowgirl"])
+        ),
+        Some(tags(&["BedRoll", "BedSingle", "BedDouble"]))
+    );
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Anubs Invisible Furniture",
+            "Anubs Adult Chair Sexlab PPlus  Test(Invisible)",
+            &tags(&["InvisFurn"])
+        ),
+        Some(tags(&[
+            "Chair",
+            "ChairCommon",
+            "ChairWood",
+            "ChairBar",
+            "ChairNoble",
+            "ChairMisc",
+            "Throne",
+            "ThroneRiften",
+            "ThroneNordic",
+        ]))
+    );
+    // Non-InvisFurn scenes (e.g. AnimObject furniture) must stay None.
+    assert_eq!(
+        invisfurn_furniture_types(
+            "Billyy_HumanFurniture",
+            "Billyy Chair Fuck",
+            &tags(&["Furniture", "Chair"])
+        ),
+        None
+    );
+}

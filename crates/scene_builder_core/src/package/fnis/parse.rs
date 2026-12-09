@@ -146,7 +146,9 @@ pub fn parse_fnis_footik_keys(text: &str) -> HashSet<String> {
 }
 
 pub fn parse_fnis_list_file(path: &Path) -> Result<HashMap<String, FnisAnimObjects>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    // FNIS AnimLists in the wild are often Windows-1252 / Latin-1, not strict UTF-8.
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&bytes);
     Ok(parse_fnis_list(&text))
 }
 

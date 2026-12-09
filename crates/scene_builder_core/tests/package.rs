@@ -816,12 +816,13 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
     let find = |name: &str| pack.scenes.values().find(|s| s.name == name).unwrap();
 
     // Multi-actor InvisFurn Table: CalcCenterAdjuster halves 56 -> 28,
-    // and markerTable.nif rim delta (-22.9) lands on scene.furniture.offset.
+    // and markerTable.nif rim delta (-22.9) + Table furniture type land on scene.furniture.
     let table = find("Anubs Adult Table (Invisible)");
     assert_eq!(table.stages[0].positions[0].offset.y, 28.0);
     assert_eq!(table.stages[0].positions[1].offset.y, 28.0);
     assert_eq!(table.furniture.offset.y, -22.9);
     assert_eq!(table.furniture.offset.r, 0.0);
+    assert_eq!(table.furniture.furni_types, vec!["Table"]);
 
     // Export round-trip: ignores furniture.offset (marker restores it in Legacy)
     // and inverts CalcCenterAdjuster so forward returns to 56 on both actors.
@@ -846,4 +847,266 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
     assert_eq!(exported_solo["actors"][0]["stages"][0]["forward"], 15.0);
 
     let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn import_slal_specific_json_from_multi_pack_mod_resolves_root_and_enriches() {
+    use scene_builder_core::package::slal::discovery::resolve_pack_root;
+
+    let tmp = std::env::temp_dir().join(format!("slsb_multi_slal_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let json_dir = tmp.join("SLAnims").join("json");
+    let source_dir = tmp.join("SLAnims").join("source");
+    let human_anim_dir = tmp
+        .join("meshes")
+        .join("actors")
+        .join("character")
+        .join("animations")
+        .join("Anub");
+    let creature_anim_dir = tmp
+        .join("meshes")
+        .join("actors")
+        .join("canine")
+        .join("animations")
+        .join("AnubC");
+    fs::create_dir_all(&json_dir).unwrap();
+    fs::create_dir_all(&source_dir).unwrap();
+    fs::create_dir_all(&human_anim_dir).unwrap();
+    fs::create_dir_all(&creature_anim_dir).unwrap();
+
+    let human_json = json_dir.join("Anub_Human.json");
+    fs::write(
+        &human_json,
+        r#"{
+  "name": "Anub's Human",
+  "animations": [
+    {
+      "name": "Human Scene",
+      "tags": "Vaginal,MF",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "Anub_HScene_A1_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let creature_json = json_dir.join("Anub_Creature.json");
+    fs::write(
+        &creature_json,
+        r#"{
+  "name": "Anub's Creature",
+  "animations": [
+    {
+      "name": "Wolf Scene",
+      "creature_race": "Canines",
+      "tags": "Creature,Canine",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "AnubC_Wolf_A1_S1" }] },
+        { "type": "CreatureMale", "race": "Canines", "stages": [{ "id": "AnubC_Wolf_A2_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    // Author source file only for the human pack (creature pack tests FNIS-based fallback).
+    fs::write(source_dir.join("Anub_Human.txt"), "anim_dir(\"Anub\")\n").unwrap();
+
+    // Include a non-UTF-8 byte in a comment to verify lossy FNIS list reading.
+    let mut human_fnis = b"' Anub\x92s comment\r\n".to_vec();
+    human_fnis.extend_from_slice(
+        b"s -o,AVbHumanoidFootIKDisable Anub_HScene_A1_S1 HScene_A1_S1.hkx AOBed\r\n",
+    );
+    fs::write(human_anim_dir.join("FNIS_Anub_List.txt"), human_fnis).unwrap();
+
+    fs::write(
+        creature_anim_dir.join("FNIS_AnubC_canine_List.txt"),
+        "s AnubC_Wolf_A2_S1 Wolf_A2_S1.hkx\r\n",
+    )
+    .unwrap();
+
+    assert_eq!(resolve_pack_root(&human_json), Some(tmp.clone()));
+    assert_eq!(resolve_pack_root(&creature_json), Some(tmp.clone()));
+
+    // Importing Anub_Human.json imports only the human pack, resolves AnimDirName from source,
+    // enriches AnimObjects & FootIK, and resolves event -> HKX stem.
+    let human_pack = Package::import_slal_pack_enriched(human_json, None).unwrap();
+    assert_eq!(human_pack.pack_name, "Anub's Human");
+    assert_eq!(human_pack.anim_dir_name, "Anub");
+    assert_eq!(human_pack.scenes.len(), 1);
+    let h_scene = human_pack.scenes.values().next().unwrap();
+    assert_eq!(h_scene.name, "Human Scene");
+    assert_eq!(h_scene.stages[0].positions[0].anim_obj, "AOBed");
+    assert!(h_scene.stages[0].positions[0].foot_ik_disable);
+    assert_eq!(h_scene.stages[0].positions[0].event, vec!["HScene_A1_S1"]);
+
+    // Importing Anub_Creature.json (no source file, and character/animations only has "Anub")
+    // still resolves AnimDirName to "AnubC" via its matched canine FNIS list.
+    let creature_pack = Package::import_slal_pack_enriched(creature_json, None).unwrap();
+    assert_eq!(creature_pack.pack_name, "Anub's Creature");
+    assert_eq!(creature_pack.anim_dir_name, "AnubC");
+    assert_eq!(creature_pack.scenes.len(), 1);
+    let c_scene = creature_pack.scenes.values().next().unwrap();
+    assert_eq!(c_scene.name, "Wolf Scene");
+    assert_eq!(c_scene.stages[0].positions[1].event, vec!["Wolf_A2_S1"]);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn import_slal_standalone_json_has_no_mod_root_and_imports_cleanly() {
+    use scene_builder_core::package::slal::discovery::resolve_pack_root;
+
+    let tmp = std::env::temp_dir().join(format!("slsb_standalone_slal_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let json = tmp.join("LoosePack.json");
+    fs::write(
+        &json,
+        r#"{
+  "name": "LoosePack",
+  "animations": [
+    {
+      "name": "Solo",
+      "tags": "Solo",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "Loose_Solo_A1_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    assert_eq!(resolve_pack_root(&json), None);
+    let pack = Package::import_slal_pack_enriched(json, None).unwrap();
+    assert_eq!(pack.pack_name, "LoosePack");
+    assert_eq!(pack.scenes.len(), 1);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn slr_binary_merges_scene_tags_into_stages_and_writes_filtered_scene_count() {
+    use scene_builder_core::definitions::Node;
+    use scene_builder_core::encode_binary::EncodeBinary;
+
+    let mut pack = Package::new();
+    pack.pack_name = "Anubs Invis".into();
+    pack.pack_author = "Anub".into();
+
+    let mut good = two_stage_scene("sc123456", "Invis Table", "Ev_A1_S1", "Ev_A1_S2");
+    good.id = NanoID("sc123456".into());
+    good.stages[0].id = NanoID("st000001".into());
+    good.stages[1].id = NanoID("st000002".into());
+    good.root = good.stages[0].id.clone();
+    good.graph.clear();
+    good.graph.insert(
+        good.stages[0].id.clone(),
+        Node {
+            dest: vec![good.stages[1].id.clone()],
+            ..Node::default()
+        },
+    );
+    good.graph.insert(good.stages[1].id.clone(), Node::default());
+    good.tags = vec!["Anubs".into(), "Vaginal".into(), "Invis Furn".into()];
+    // Stage 0 has no stage-only tags (matches fresh SLAL import); stage 1 adds one + a dup.
+    good.stages[0].tags.clear();
+    good.stages[1].tags = vec!["vaginal".into(), "Climax".into()];
+    pack.scenes.insert(good.id.clone(), good);
+
+    // Skipped scene (has_warnings = true) must not inflate the binary scene count.
+    let mut skipped = two_stage_scene("sc999999", "Broken", "Bad_1", "Bad_2");
+    skipped.id = NanoID("sc999999".into());
+    skipped.has_warnings = true;
+    pack.scenes.insert(skipped.id.clone(), skipped);
+
+    let mut buf = Vec::new();
+    pack.write_byte(&mut buf);
+
+    // Parse the .slr v4 binary header & single scene to EOF.
+    let mut cur = 0usize;
+    let read_u8 = |cur: &mut usize| -> u8 {
+        let v = buf[*cur];
+        *cur += 1;
+        v
+    };
+    let read_u64 = |cur: &mut usize| -> u64 {
+        let v = u64::from_be_bytes(buf[*cur..*cur + 8].try_into().unwrap());
+        *cur += 8;
+        v
+    };
+    let read_str = |cur: &mut usize| -> String {
+        let len = read_u64(cur) as usize;
+        let s = String::from_utf8(buf[*cur..*cur + len].to_vec()).unwrap();
+        *cur += len;
+        s
+    };
+    let read_nanoid = |cur: &mut usize, len: usize| -> String {
+        let s = String::from_utf8(buf[*cur..*cur + len].to_vec()).unwrap();
+        *cur += len;
+        s
+    };
+
+    assert_eq!(read_u8(&mut cur), 4);
+    assert_eq!(read_str(&mut cur), "Anubs Invis");
+    assert_eq!(read_str(&mut cur), "Anub");
+    assert_eq!(read_nanoid(&mut cur, 4), pack.prefix_hash.0);
+    assert_eq!(read_u64(&mut cur), 1, "must write filtered scene count");
+
+    // Scene header
+    assert_eq!(read_nanoid(&mut cur, 8), "sc123456");
+    assert_eq!(read_str(&mut cur), "Invis Table");
+    let pos_count = read_u64(&mut cur);
+    assert_eq!(pos_count, 1);
+    cur += 1 + 1 + 4 + 1; // race, sex, scale, flags
+
+    // Stages
+    let stage_count = read_u64(&mut cur);
+    assert_eq!(stage_count, 2);
+    let mut stage_tags = Vec::new();
+    for _ in 0..stage_count {
+        let _stage_id = read_nanoid(&mut cur, 8);
+        let stage_pos_count = read_u64(&mut cur);
+        for _ in 0..stage_pos_count {
+            let _event = read_str(&mut cur);
+            cur += 1 + 16 + 1; // climax, offset (4x i32), strip_data
+            let ptag_count = read_u64(&mut cur);
+            for _ in 0..ptag_count {
+                let _ = read_str(&mut cur);
+            }
+        }
+        cur += 4; // fixed_len
+        let _nav = read_str(&mut cur);
+        let tag_count = read_u64(&mut cur);
+        let mut tags = Vec::new();
+        for _ in 0..tag_count {
+            tags.push(read_str(&mut cur));
+        }
+        stage_tags.push(tags);
+    }
+
+    assert_eq!(stage_tags[0], vec!["anubs", "vaginal", "invisfurn"]);
+    assert_eq!(
+        stage_tags[1],
+        vec!["anubs", "vaginal", "invisfurn", "climax"]
+    );
+
+    // Graph
+    let graph_count = read_u64(&mut cur);
+    assert_eq!(graph_count, 2);
+    for _ in 0..graph_count {
+        let _k = read_nanoid(&mut cur, 8);
+        let dest_count = read_u64(&mut cur);
+        for _ in 0..dest_count {
+            let _d = read_nanoid(&mut cur, 8);
+        }
+    }
+    // Furniture (u32 flags + bool allow_bed + 4x i32 offset) + bool private
+    cur += 4 + 1 + 16 + 1;
+    assert_eq!(cur, buf.len(), "should consume entire .slr buffer cleanly");
 }

@@ -33,6 +33,69 @@ fn find_child_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+/// Check whether `path`'s final path component matches `expected` case-insensitively.
+fn dir_name_eq_ci(path: &Path, expected: &str) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(expected))
+}
+
+/// True when `dir` contains a `meshes/actors` hierarchy (case-insensitive).
+fn has_meshes_actors(dir: &Path) -> bool {
+    find_child_ci(dir, "meshes")
+        .and_then(|m| find_child_ci(&m, "actors"))
+        .is_some()
+}
+
+/// Resolve the SLAL mod root directory from a chosen SLAL `.json` file path.
+///
+/// Recognizes:
+/// 1. Standard `<mod>/SLAnims/json/<pack>.json` layout → `<mod>`.
+/// 2. `<mod>/<pack>.json` directly next to `meshes/actors` → `<mod>`.
+/// 3. Nested layouts (e.g. `SKSE/Plugins/SexLab/Registry/Source/<pack>.json` or
+///    `SLAnims/<pack>.json`) up to 5 levels above the JSON's parent → first ancestor
+///    containing `meshes/actors`.
+///
+/// Returns `None` for standalone `.json` files outside a recognizable mod tree so callers
+/// don't accidentally recursively crawl generic folders like `Downloads/`.
+pub fn resolve_pack_root(json_path: &Path) -> Option<PathBuf> {
+    let parent = json_path.parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+
+    // Standard `<mod>/SLAnims/json/<pack>.json`
+    if dir_name_eq_ci(parent, "json") {
+        if let Some(slanims) = parent.parent().filter(|p| dir_name_eq_ci(p, "slanims")) {
+            if let Some(mod_root) = slanims.parent() {
+                if !mod_root.as_os_str().is_empty() {
+                    return Some(mod_root.to_path_buf());
+                }
+            }
+        }
+    }
+
+    if has_meshes_actors(parent) {
+        return Some(parent.to_path_buf());
+    }
+
+    let mut cur = parent;
+    for _ in 0..5 {
+        let Some(anc) = cur.parent() else {
+            break;
+        };
+        if anc.as_os_str().is_empty() {
+            break;
+        }
+        if has_meshes_actors(anc) {
+            return Some(anc.to_path_buf());
+        }
+        cur = anc;
+    }
+
+    None
+}
+
 /// Case-insensitively resolve `meshes/actors/character/animations` under `pack_dir`.
 fn resolve_anim_dir_parent(pack_dir: &Path) -> Option<PathBuf> {
     let meshes = find_child_ci(pack_dir, "meshes")?;
@@ -136,6 +199,23 @@ fn collect_json_with_animations(
     Ok(())
 }
 
+/// Collect FNIS list files and source files directly inside `dir` (non-recursive).
+pub fn collect_slal_enrich_files_shallow(
+    dir: &Path,
+    fnis_lists: &mut Vec<PathBuf>,
+    source_files: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| e.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if path.is_file() {
+            classify_enrich_file(path, fnis_lists, source_files);
+        }
+    }
+    Ok(())
+}
+
 /// Collect FNIS list files and source.txt files from a SLAL pack directory.
 pub fn collect_slal_enrich_files(
     dir: &Path,
@@ -143,6 +223,29 @@ pub fn collect_slal_enrich_files(
     source_files: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
     collect_slal_enrich_files_rec(dir, fnis_lists, source_files, 0)
+}
+
+fn classify_enrich_file(
+    path: PathBuf,
+    fnis_lists: &mut Vec<PathBuf>,
+    source_files: &mut Vec<PathBuf>,
+) {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let in_source_dir = path
+        .parent()
+        .is_some_and(|p| dir_name_eq_ci(p, "source") || dir_name_eq_ci(p, "sources"));
+    if name.starts_with("fnis_") && name.ends_with("_list.txt") {
+        fnis_lists.push(path);
+    } else if name == "sources.txt"
+        || (name.contains("sources") && name.ends_with(".txt"))
+        || (in_source_dir && name.ends_with(".txt"))
+    {
+        source_files.push(path);
+    }
 }
 
 /// Recursive implementation of collect_slal_enrich_files.
@@ -163,32 +266,14 @@ fn collect_slal_enrich_files_rec(
             collect_slal_enrich_files_rec(&path, fnis_lists, source_files, depth + 1)?;
             continue;
         }
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if name.starts_with("fnis_") && name.ends_with("_list.txt") {
-            fnis_lists.push(path);
-        } else if name == "sources.txt" || (name.contains("sources") && name.ends_with(".txt")) {
-            source_files.push(path);
-        }
+        classify_enrich_file(path, fnis_lists, source_files);
     }
     Ok(())
 }
 
-/// resolves a SLAL pack's `AnimDirName`, which is what the FNIS AnimList/behavior
-/// files actually reference, as opposed to whatever the JSON's own `name` field
-/// happens to hold (editors routinely ship these mismatched or stale).
-///
-/// Resolution order:
-/// 1. Find a `source_files` entry whose file stem matches `json_path`'s stem
-///    case-insensitively, and search it for an `anim_dir("...")` directive.
-/// 2. Otherwise, look under `pack_dir/meshes/actors/character/animations`: if it contains
-///    exactly one subdirectory, use that; else if a subdirectory named after the JSON's stem
-///    exists, use that.
-pub fn resolve_anim_dir_name(
-    pack_dir: &Path,
+/// Check `source_files` for a file whose stem matches `json_path`'s stem (case-insensitive)
+/// and extract its `anim_dir("...")` directive.
+pub fn resolve_anim_dir_from_sources(
     json_path: &Path,
     source_files: &[PathBuf],
 ) -> Option<String> {
@@ -202,19 +287,50 @@ pub fn resolve_anim_dir_name(
         if !matches_stem {
             continue;
         }
-        let Ok(text) = fs::read_to_string(source_path) else {
+        let Ok(bytes) = fs::read(source_path) else {
             continue;
         };
+        let text = String::from_utf8_lossy(&bytes);
         for line in text.lines() {
             if let Some(caps) = keywords::dir_name_pattern().captures(line) {
                 if let Some(m) = caps.get(1) {
-                    return Some(m.as_str().to_string());
+                    let name = m.as_str().trim();
+                    if !name.is_empty() {
+                        return Some(name.to_string());
+                    }
                 }
             }
         }
     }
+    None
+}
 
+/// resolves a SLAL pack's `AnimDirName`, which is what the FNIS AnimList/behavior
+/// files actually reference, as opposed to whatever the JSON's own `name` field
+/// happens to hold (editors routinely ship these mismatched or stale).
+///
+/// Resolution order:
+/// 1. Find a `source_files` entry whose file stem matches `json_path`'s stem
+///    case-insensitively, and search it for an `anim_dir("...")` directive.
+/// 2. Otherwise, look under `pack_dir/meshes/actors/character/animations`: if a subdirectory
+///    named after the JSON's stem exists, use that; else if it contains exactly one
+///    subdirectory, use that.
+pub fn resolve_anim_dir_name(
+    pack_dir: &Path,
+    json_path: &Path,
+    source_files: &[PathBuf],
+) -> Option<String> {
+    if let Some(from_src) = resolve_anim_dir_from_sources(json_path, source_files) {
+        return Some(from_src);
+    }
+
+    let json_base_name = json_path.file_stem()?.to_str()?;
     let anim_dir_path = resolve_anim_dir_parent(pack_dir)?;
+    // Case-insensitive match against the JSON stem, returning the folder's real
+    // on-disk name (its actual casing), not `json_base_name` — those can differ.
+    if let Some(hit) = find_child_ci(&anim_dir_path, json_base_name) {
+        return hit.file_name()?.to_str().map(str::to_string);
+    }
     let dirs: Vec<String> = fs::read_dir(&anim_dir_path)
         .ok()?
         .flatten()
@@ -223,11 +339,6 @@ pub fn resolve_anim_dir_name(
         .collect();
     if dirs.len() == 1 {
         return Some(dirs.into_iter().next().unwrap());
-    }
-    // Case-insensitive match against the JSON stem, but return the folder's real
-    // on-disk name (its actual casing), not `json_base_name` — those can differ.
-    if let Some(hit) = find_child_ci(&anim_dir_path, json_base_name) {
-        return hit.file_name()?.to_str().map(str::to_string);
     }
     None
 }

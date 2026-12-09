@@ -146,11 +146,16 @@ impl Default for Scene {
 
 impl EncodeBinary for Scene {
     fn get_byte_size(&self) -> usize {
+        let stages_size: usize = std::mem::size_of::<u64>()
+            + self
+                .stages
+                .iter()
+                .map(|s| s.byte_size_with_scene_tags(&self.tags))
+                .sum::<usize>();
         self.id.get_byte_size()
             + self.name.get_byte_size()
             + self.positions.get_byte_size()
-            + self.stages.get_byte_size()
-            + self.root.get_byte_size()
+            + stages_size
             + self.furniture.get_byte_size()
             + self.private.get_byte_size()
             + self.graph.get_byte_size()
@@ -160,7 +165,12 @@ impl EncodeBinary for Scene {
         self.id.write_byte(buf);
         self.name.write_byte(buf);
         self.positions.write_byte(buf);
-        self.stages.write_byte(buf);
+        // The .slr v4 binary format stores tags per-stage (there is no scene-level tags field),
+        // so merge scene.tags into every stage's serialized tag list.
+        (self.stages.len() as u64).write_byte(buf);
+        for stage in &self.stages {
+            stage.write_byte_with_scene_tags(&self.tags, buf);
+        }
         self.graph.write_byte(buf);
         self.furniture.write_byte(buf);
         self.private.write_byte(buf);

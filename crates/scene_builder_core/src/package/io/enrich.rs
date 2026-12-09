@@ -54,6 +54,16 @@ impl Package {
         fnis_lists: &[PathBuf],
         pack_dir: &Path,
     ) -> usize {
+        self.resolve_events_to_hkx_files_opt(fnis_lists, Some(pack_dir))
+    }
+
+    /// Same as [`Self::resolve_events_to_hkx_files`], but only scans disk for `.hkx` stems
+    /// when `pack_dir` is `Some`.
+    pub(crate) fn resolve_events_to_hkx_files_opt(
+        &mut self,
+        fnis_lists: &[PathBuf],
+        pack_dir: Option<&Path>,
+    ) -> usize {
         let mut by_event: HashMap<String, String> = HashMap::new();
         for list in fnis_lists {
             // lists are often not UTF-8
@@ -65,7 +75,9 @@ impl Package {
             }
         }
         let mut on_disk: Vec<String> = Vec::new();
-        collect_hkx_stems(pack_dir, 0, &mut on_disk);
+        if let Some(dir) = pack_dir {
+            collect_hkx_stems(dir, 0, &mut on_disk);
+        }
 
         let mut rewritten = 0;
         for scene in self.scenes.values_mut() {
@@ -101,6 +113,70 @@ impl Package {
             }
         }
         rewritten
+    }
+
+    /// Infer the pack's on-disk `AnimDirName` (`.../animations/<AnimDirName>/FNIS_*_List.txt`)
+    /// by finding which FNIS AnimList folder matches the most stage events in this package.
+    /// Useful in multi-pack mods (e.g. Anubs) where several `SLAnims/json/*.json` files share
+    /// one mod root and `SLAnims/source/` may be absent.
+    pub(crate) fn resolve_anim_dir_from_fnis_lists(&self, fnis_lists: &[PathBuf]) -> Option<String> {
+        let mut pack_events: HashSet<String> = HashSet::new();
+        for scene in self.scenes.values() {
+            for stage in &scene.stages {
+                for pos in &stage.positions {
+                    let ev = pos.event_name.trim();
+                    if !ev.is_empty() {
+                        pack_events.insert(ev.to_ascii_lowercase());
+                    }
+                    for e in &pos.event {
+                        let e = e.trim();
+                        if !e.is_empty() {
+                            pack_events.insert(e.to_ascii_lowercase());
+                        }
+                    }
+                }
+            }
+        }
+        if pack_events.is_empty() {
+            return None;
+        }
+
+        // Accumulate match counts per AnimDirName (a single pack can have both human and
+        // creature lists under separate races sharing the same `<AnimDirName>`).
+        let mut counts: HashMap<String, (String, usize)> = HashMap::new();
+        for list in fnis_lists {
+            let Some(anim_dir) = anim_dir_from_fnis_list_path(list) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(list) else {
+                continue;
+            };
+            let mut list_events: HashSet<String> = HashSet::new();
+            for (ev, _) in parse_fnis_event_files(&String::from_utf8_lossy(&bytes)) {
+                list_events.insert(ev);
+            }
+            let hits = pack_events
+                .iter()
+                .filter(|ev| {
+                    list_events.contains(ev.as_str())
+                        || (ev.len() > 4 && list_events.contains(&ev[4..]))
+                })
+                .count();
+            if hits > 0 {
+                let key = anim_dir.to_ascii_lowercase();
+                counts
+                    .entry(key)
+                    .and_modify(|(_, c)| *c += hits)
+                    .or_insert((anim_dir, hits));
+            }
+        }
+
+        counts
+            .into_values()
+            .max_by(|(a_name, a_cnt), (b_name, b_cnt)| {
+                a_cnt.cmp(b_cnt).then_with(|| b_name.cmp(a_name))
+            })
+            .map(|(name, _)| name)
     }
 
     /// Enrich package animations from FNIS AnimList files.
@@ -159,6 +235,20 @@ impl Package {
         }
         Ok(summary)
     }
+}
+
+/// Extract `<AnimDirName>` when `list_path` sits at `.../animations/<AnimDirName>/FNIS_*_List.txt`.
+fn anim_dir_from_fnis_list_path(list_path: &Path) -> Option<String> {
+    let anim_dir = list_path.parent()?;
+    let animations_dir = anim_dir.parent()?;
+    let is_animations = animations_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("animations"));
+    if !is_animations {
+        return None;
+    }
+    anim_dir.file_name()?.to_str().map(str::to_string)
 }
 
 /// Apply AnimObjects from FNIS lists onto matching stage positions (overwrites when found).

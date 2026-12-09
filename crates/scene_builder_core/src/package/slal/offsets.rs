@@ -177,6 +177,115 @@ pub fn invisfurn_furniture_offset(
     None
 }
 
+/// Returns the `scene.furniture.furni_types` needed for SexLab P+ to treat a legacy
+/// `FurnitureMarkerSex` (`InvisFurn`) scene as a furniture scene (so SexLab teleports
+/// actors to matching nearby furniture instead of playing on the floor), or `None` when
+/// the scene is not an `InvisFurn` scene or has no recognizable furniture category.
+pub fn invisfurn_furniture_types(
+    pack_name: &str,
+    scene_name: &str,
+    tags: &[String],
+) -> Option<Vec<String>> {
+    if !is_invisfurn_scene(pack_name, scene_name, tags) {
+        return None;
+    }
+
+    let to_vec = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let beds = || to_vec(&["BedRoll", "BedSingle", "BedDouble"]);
+    let walls = || to_vec(&["Wall", "Railing"]);
+    let chairs_and_thrones = || {
+        to_vec(&[
+            "Chair",
+            "ChairCommon",
+            "ChairWood",
+            "ChairBar",
+            "ChairNoble",
+            "ChairMisc",
+            "Throne",
+            "ThroneRiften",
+            "ThroneNordic",
+        ])
+    };
+    let thrones = || to_vec(&["Throne", "ThroneRiften", "ThroneNordic"]);
+    let benches = || to_vec(&["Bench", "BenchNoble"]);
+
+    // 1. Prefer explicit FurnitureMarkerSex marker tags.
+    let has_tag = |needle: &str| tags.iter().any(|t| t.eq_ignore_ascii_case(needle));
+    let has_any_tag = |needles: &[&str]| needles.iter().any(|n| has_tag(n));
+
+    if has_tag("counter") {
+        return Some(to_vec(&["TableCounter"]));
+    }
+    if has_tag("table") {
+        return Some(to_vec(&["Table"]));
+    }
+    if has_any_tag(&["wall", "wallbaseboard"]) {
+        return Some(walls());
+    }
+    if has_tag("alchemywb") {
+        return Some(to_vec(&["CraftAlchemy"]));
+    }
+    if has_tag("enchantingwb") {
+        return Some(to_vec(&["CraftEnchanting"]));
+    }
+    if has_tag("workbench") {
+        return Some(to_vec(&["CraftWorkbench"]));
+    }
+    if has_any_tag(&["throne", "throneriften", "thronenordic"]) {
+        return Some(thrones());
+    }
+    if has_any_tag(&["bench", "benchcommon", "benchnoble4"]) {
+        return Some(benches());
+    }
+    if has_any_tag(&[
+        "chair",
+        "chairgeneric",
+        "chairlowback",
+        "chairbackless",
+        "chairnoble",
+    ]) {
+        return Some(chairs_and_thrones());
+    }
+    if has_any_tag(&["bed", "doublebed", "doublebeds"]) {
+        return Some(beds());
+    }
+
+    // 2. Fallback to scene-name keywords for InvisFurn packs that omit the furniture tag.
+    let name = scene_name.to_lowercase();
+    if name.contains("counter") {
+        return Some(to_vec(&["TableCounter"]));
+    }
+    if name.contains("alchemy") {
+        return Some(to_vec(&["CraftAlchemy"]));
+    }
+    if name.contains("enchant") {
+        return Some(to_vec(&["CraftEnchanting"]));
+    }
+    if name.contains("workbench") {
+        return Some(to_vec(&["CraftWorkbench"]));
+    }
+    if name.contains("table") {
+        return Some(to_vec(&["Table"]));
+    }
+    if name.contains("wall") {
+        return Some(walls());
+    }
+    if name.contains("throne") {
+        return Some(thrones());
+    }
+    if name.contains("bench") {
+        return Some(benches());
+    }
+    if name.contains("chair") {
+        return Some(chairs_and_thrones());
+    }
+    if name.contains("bed") {
+        return Some(beds());
+    }
+
+    None
+}
+
 fn is_invisfurn_scene(pack_name: &str, scene_name: &str, tags: &[String]) -> bool {
     if tags.iter().any(|t| {
         t.eq_ignore_ascii_case("invisfurn")

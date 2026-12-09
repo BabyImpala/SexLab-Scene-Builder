@@ -13,23 +13,32 @@ use super::super::project::{
     Package,
 };
 use super::discovery;
-use super::offsets::{apply_legacy_center_adjust, invisfurn_furniture_offset};
-use super::repair::pipeline::apply_flexible_futa_package;
+use super::offsets::{
+    apply_legacy_center_adjust, invisfurn_furniture_offset, invisfurn_furniture_types,
+};
+use super::repair::pipeline::{apply_flexible_futa_package, repair_package};
+use super::repair::slate::load_slate_actionlogs_dir;
 
 impl Package {
-    /// Import a SLAL pack folder: locate JSON, then auto-enrich from FNIS lists.
-    /// `sources.txt` is only consulted to resolve the pack's real `AnimDirName`.
+    /// Import a SLAL pack from either a specific SLAL `.json` file or a pack folder:
+    /// locate the mod root (if any), parse the JSON, then auto-enrich from FNIS lists.
+    /// Source files are only consulted to resolve the pack's real `AnimDirName`.
     pub fn import_slal_pack_enriched(
-        dir: PathBuf,
+        path: PathBuf,
         progress: Option<&dyn Progress>,
     ) -> Result<Package, String> {
-        if !dir.is_dir() {
-            return Err(format!("SLAL pack path is not a folder: {}", dir.display()));
-        }
         if let Some(p) = progress {
             p.set_message("Reading SLAL JSON…");
         }
-        let json_path = discovery::find_slal_json(&dir)?;
+        let (json_path, pack_dir) = if path.is_file() {
+            let root = discovery::resolve_pack_root(&path);
+            (path, root)
+        } else if path.is_dir() {
+            let json = discovery::find_slal_json(&path)?;
+            (json, Some(path))
+        } else {
+            return Err(format!("SLAL pack path does not exist: {}", path.display()));
+        };
 
         let mut fnis_lists = Vec::new();
         let mut source_files = Vec::new();
@@ -37,13 +46,28 @@ impl Package {
             p.set_message("Scanning FNIS lists and sources…");
             p.set_fraction(0.25);
         }
-        discovery::collect_slal_enrich_files(&dir, &mut fnis_lists, &mut source_files)?;
+        if let Some(ref dir) = pack_dir {
+            discovery::collect_slal_enrich_files(dir, &mut fnis_lists, &mut source_files)?;
+        } else if let Some(parent) = json_path.parent().filter(|p| p.is_dir()) {
+            discovery::collect_slal_enrich_files_shallow(parent, &mut fnis_lists, &mut source_files)?;
+        }
 
         let mut prjct = Package::parse_slal_json(json_path.clone())?;
 
-        if let Some(anim_dir_name) =
-            discovery::resolve_anim_dir_name(&dir, &json_path, &source_files)
-        {
+        // Resolve the real on-disk AnimDirName:
+        // 1. Author source file matching the JSON stem (`anim_dir("...")`)
+        // 2. FNIS AnimList folder matching this JSON's actual event names (handles multi-pack
+        //    mods like Anubs and creature-only packs even when source files aren't shipped)
+        // 3. Fallback to `meshes/actors/character/animations` stem or single-dir lookup
+        let resolved_anim_dir = discovery::resolve_anim_dir_from_sources(&json_path, &source_files)
+            .or_else(|| prjct.resolve_anim_dir_from_fnis_lists(&fnis_lists))
+            .or_else(|| {
+                pack_dir
+                    .as_deref()
+                    .and_then(|d| discovery::resolve_anim_dir_name(d, &json_path, &source_files))
+            });
+
+        if let Some(anim_dir_name) = resolved_anim_dir {
             if !prjct.pack_name.eq_ignore_ascii_case(&anim_dir_name) {
                 log::info!(
                     "Resolved AnimDirName '{}' (JSON 'name' was '{}')",
@@ -54,8 +78,8 @@ impl Package {
             // Lock the real on-disk AnimDirName so later edits to the "Package Name"
             // field don't rename the exported meshes folder.
             prjct.anim_dir_name = anim_dir_name;
-            // Re-check InvisFurn marker offsets using the resolved AnimDirName in case
-            // the SLAL JSON's "name" didn't indicate an InvisFurn pack.
+            // Re-check InvisFurn marker offsets & furniture types using the resolved
+            // AnimDirName in case the SLAL JSON's "name" didn't indicate an InvisFurn pack.
             for scene in prjct.scenes.values_mut() {
                 if scene.furniture.offset == crate::definitions::Offset::default() {
                     if let Some(marker_offset) = invisfurn_furniture_offset(
@@ -64,6 +88,18 @@ impl Package {
                         &scene.tags,
                     ) {
                         scene.furniture.offset = marker_offset;
+                    }
+                }
+                let is_default_furn = scene.furniture.furni_types.is_empty()
+                    || (scene.furniture.furni_types.len() == 1
+                        && scene.furniture.furni_types[0] == "None");
+                if is_default_furn {
+                    if let Some(furn_types) = invisfurn_furniture_types(
+                        &prjct.anim_dir_name,
+                        &scene.name,
+                        &scene.tags,
+                    ) {
+                        scene.furniture.furni_types = furn_types;
                     }
                 }
             }
@@ -85,19 +121,62 @@ impl Package {
         }
 
         // after the FNIS enrich, which matches by event name
-        let resolved = prjct.resolve_events_to_hkx_files(&fnis_lists, &dir);
+        let resolved = prjct.resolve_events_to_hkx_files_opt(&fnis_lists, pack_dir.as_deref());
         log::info!("Resolved {} event(s) to their .hkx file names", resolved);
+
+        // Run the SLAL -> SexLab P+ repair pass (tag cleanup, SLATE logs if present,
+        // actor flags/scaling, furniture allow_bed/invisfurn, and per-position InterType
+        // tag inference). Must run after FNIS enrich so `anim_obj` is already populated.
+        if let Some(p) = progress {
+            p.set_message("Repairing SLAL tags & positions…");
+            p.set_fraction(0.8);
+        }
+        let slate_entries = pack_dir
+            .as_deref()
+            .and_then(|dir| match load_slate_actionlogs_dir(dir) {
+                Ok(entries) => Some(entries),
+                Err(e) => {
+                    log::warn!("Skipping SLATE action logs in {}: {e}", dir.display());
+                    None
+                }
+            })
+            .unwrap_or_default();
+        repair_package(&mut prjct, &slate_entries);
+        // Re-canonicalize official tag casing for the GUI (custom tags stay unchanged).
+        for scene in prjct.scenes.values_mut() {
+            let mut canonical_scene = Vec::with_capacity(scene.tags.len());
+            for t in &scene.tags {
+                let c = canonical_tag(t);
+                if !c.is_empty() && !contains_tag(&canonical_scene, &c) {
+                    canonical_scene.push(c);
+                }
+            }
+            scene.tags = canonical_scene;
+            for stage in &mut scene.stages {
+                let mut canonical_stage = Vec::with_capacity(stage.tags.len());
+                for t in &stage.tags {
+                    let c = canonical_tag(t);
+                    if !c.is_empty() && !contains_tag(&canonical_stage, &c) {
+                        canonical_stage.push(c);
+                    }
+                }
+                stage.tags = canonical_stage;
+            }
+        }
 
         if let Some(p) = progress {
             p.set_fraction(1.0);
             p.set_message("Done");
         }
         log::info!(
-            "SLAL pack import: JSON {}, FNIS lists {}, sources {} under {}",
+            "SLAL pack import: JSON {}, root {}, FNIS lists {}, sources {}",
             json_path.display(),
+            pack_dir
+                .as_ref()
+                .map(|d| d.display().to_string())
+                .unwrap_or_else(|| "(standalone)".into()),
             fnis_lists.len(),
             source_files.len(),
-            dir.display()
         );
         Ok(prjct)
     }
@@ -286,6 +365,11 @@ impl Package {
                 invisfurn_furniture_offset(&prjct.pack_name, &scene.name, &scene.tags)
             {
                 scene.furniture.offset = marker_offset;
+            }
+            if let Some(furn_types) =
+                invisfurn_furniture_types(&prjct.pack_name, &scene.name, &scene.tags)
+            {
+                scene.furniture.furni_types = furn_types;
             }
             // Name each stage after its HKX (minus the `_A<n>` token, keeping `_S<n>`)
             // so the graph shows meaningful names right after import.
