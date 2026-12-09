@@ -333,6 +333,12 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
 ///
 /// Event table: the 11 race-specific fixed events (indices 0–10), then per
 /// sequence: `<stage1_event>_REENTER`, `<stage2_event>`, `<stage3_event>`, ...
+/// First `stateId` of the sequence SARoot states in FNIS_RootBehavior; the root
+/// wildcard `toStateId`s use the same numbering. Confirmed as 99 on two
+/// sequence-only reference packs (NCK30: 80 seqs, Billyy: 106 seqs). Not yet
+/// checked on a pack that mixes in `b`-lines, and its origin is unknown.
+const ROOT_STATE_ID_BASE: i32 = 99;
+
 pub fn build_sequence_behavior_xml(
     pack_name: &str,
     sequences: &[SequenceAnim],
@@ -698,7 +704,7 @@ pub fn build_sequence_behavior_xml(
             "null",
             &sa_root_generator,
             &xml_escape(&format!("{}_SARoot", seq[0].event)),
-            seq_state_ids.len() as i32 - 1,
+            ROOT_STATE_ID_BASE + seq_state_ids.len() as i32 - 1,
             "null",
         ));
     }
@@ -710,7 +716,7 @@ pub fn build_sequence_behavior_xml(
     let mut transitions = String::new();
     for (event_name, idx) in &root_entry {
         let event_id = event_ids.get(event_name).copied().unwrap_or(-1);
-        transitions.push_str(&wildcard_transition(&blend_id, event_id, *idx as i32, true));
+        transitions.push_str(&wildcard_transition(&blend_id, event_id, ROOT_STATE_ID_BASE + *idx as i32, true));
     }
     body.push_str(&transition_array(
         &wildcard_id,
