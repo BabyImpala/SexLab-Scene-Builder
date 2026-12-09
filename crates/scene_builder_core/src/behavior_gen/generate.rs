@@ -6,7 +6,7 @@ mod smoke_tests;
 
 use super::animlist::parse_animlist;
 use crate::package::constants::KEEP_BEHAVIOR_XML;
-use crate::hkx_pack::xml_to_hkx_bytes;
+use crate::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes};
 use super::paths::{behavior_path_for_list, is_fnis_animlist_layout, pack_name_from_list};
 use super::race_events::{fixed_events_for_race, race_path_from_list};
 use super::xml_graph::{build_behavior_xml, build_sequence_behavior_xml, SequenceAnim};
@@ -115,7 +115,20 @@ pub fn generate_behavior_to(list_path: &Path, out_hkx: &Path) -> Result<(), Beha
         return Err(e.into());
     }
     if KEEP_BEHAVIOR_XML || std::env::var_os("SLSB_KEEP_BEHAVIOR_XML").is_some() {
-        let _ = fs::write(out_hkx.with_extension("xml"), &xml);
+        // Decompile the .hkx we just wrote back into XML, the same way the CLI's
+        // `hkx-to-xml` command would (`hkx_bytes_to_xml`). Writing the pre-pack
+        // `xml` template directly used to diverge from that output (different
+        // object order/formatting), which made it useless for diffing against a
+        // reference pulled from a real .hkx.
+        match hkx_bytes_to_xml(&bytes) {
+            Ok(roundtripped) => {
+                let _ = fs::write(out_hkx.with_extension("xml"), roundtripped);
+            }
+            Err(e) => warn!(
+                "could not decompile {} back to XML for SLSB_KEEP_BEHAVIOR_XML: {e}",
+                out_hkx.display()
+            ),
+        }
     }
 
     info!(
