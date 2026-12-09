@@ -194,7 +194,7 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
     let mut transitions = String::new();
     for (i, _) in lines.iter().enumerate() {
         let event_id = fixed_events.len() as i32 + i as i32;
-        transitions.push_str(&wildcard_transition(&blend_id, event_id, i as i32));
+        transitions.push_str(&wildcard_transition(&blend_id, event_id, i as i32, false));
     }
     body.push_str(&transition_array(&wildcard_id, lines.len(), &transitions));
 
@@ -302,8 +302,11 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
 ///   enter; only the last stage fires `HeadTrackingOn` (event 5) on exit;
 ///   middle stages fire neither,
 /// - `FNIS_RootBehavior`'s own wildcard transitions enter each sequence via
-///   its `_REENTER` event, one full (global+local) wildcard transition per
-///   sequence.
+///   its PLAIN, un-suffixed stage-1 event (a separate registration from
+///   `_REENTER` - see the event-table doc note below), one full
+///   (global+local, plus `FLAG_TO_NESTED_STATE_ID_IS_VALID`) wildcard
+///   transition per sequence. `_REENTER` itself is fired only from inside
+///   the sequence's own local-wildcard array, never by the root.
 ///
 /// A sequence whose stage-1 (`s`) line carries a `-AV<varname>` option (e.g.
 /// `-AVbHumanoidFootIKDisable`) has its `SARoot` state's `generator` wrapped:
@@ -316,9 +319,17 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
 /// variable table (after the 2 fixed variables), shared by every sequence
 /// that references it.
 ///
-/// AnimObjects on sequence stages are NOT ported here pending a reference
-/// sample that exercises `-o` inside a sequence (this animlist has such
-/// lines, but confirming their representation needs a dedicated pass).
+/// AnimObjects (`-o`) on sequence stages: a stage carrying `-o` gets its own
+/// private `enterNotifyEvents`/`exitNotifyEvents` array (events `AnimObjLoad`
+/// / `AnimObjDraw` per AO, keyed to a GLOBAL (whole-behavior, not
+/// per-sequence) `hkbStringEventPayload` cache keyed by AO name), regardless
+/// of whether it's stage 0, a middle stage, or the last stage — unlike the
+/// non-AO case, where only stage 0 gets an enter array and only the last
+/// stage gets an exit array. `HeadTrackingOff`/`HeadTrackingOn` still ride
+/// along inside that private array when the AO stage is also first/last.
+/// Clip `triggers` stays `null` for every sequence stage, AO or not (no
+/// reference sample combining `-o` with `a`/`tn` inside a sequence has been
+/// found to contradict this).
 ///
 /// Event table: the 11 race-specific fixed events (indices 0–10), then per
 /// sequence: `<stage1_event>_REENTER`, `<stage2_event>`, `<stage3_event>`, ...
@@ -382,6 +393,35 @@ pub fn build_sequence_behavior_xml(
             );
         }
     }
+    // Plain (non-`_REENTER`) stage-1 event name, one per sequence, registered
+    // as its own block after every sequence's stage events. This is a
+    // SEPARATE event from `<event>_REENTER` (used only by the local wildcard
+    // inside the sequence's own `_StM`): the plain name is what
+    // `FNIS_RootBehavior`'s root-level wildcard fires on to enter the
+    // sequence from outside (wired up in Bug 3). Confirmed via the
+    // reference's event-name string table ordering.
+    for seq in sequences {
+        if seq.is_empty() {
+            continue;
+        }
+        register_event(seq[0].event.clone(), &mut event_names, &mut event_ids);
+    }
+    // `<last_stage_event>_DONE`, one per sequence, registered as the final
+    // block. Confirmed unreferenced by any object in the graph (no
+    // transition, clip, or event array ever uses its id) — it exists purely
+    // so the event name itself is registered, presumably for external
+    // (SKSE/Papyrus) use.
+    for seq in sequences {
+        if seq.is_empty() {
+            continue;
+        }
+        let last_event = &seq[seq.len() - 1].event;
+        register_event(
+            format!("{last_event}_DONE"),
+            &mut event_names,
+            &mut event_ids,
+        );
+    }
 
     // Behavior-graph variable table: the 2 fixed variables, plus one
     // VARIABLE_TYPE_BOOL entry per distinct `-AV<name>` seen below.
@@ -411,6 +451,28 @@ pub fn build_sequence_behavior_xml(
     // (entry event name, index into seq_state_ids) for the root-level wildcard.
     let mut root_entry: Vec<(String, usize)> = Vec::new();
 
+    // HeadTrackingOff (event 4) / HeadTrackingOn (event 5) enter/exit arrays
+    // are each a SINGLE object shared by reference across every sequence's
+    // plain (non-AnimObject) stage-0 enter / last-stage exit in the whole
+    // behavior — created lazily on first use, reused thereafter. Confirmed
+    // against the reference sample: the same object id appears as
+    // `enterNotifyEvents`/`exitNotifyEvents` on every AV-wrapped, non-AO
+    // sequence in the file. Mirrors `build_behavior_xml`'s
+    // `shared_enter_id`/`shared_exit_id` caching for its own non-AO branch.
+    // AnimObject-equipped stages do NOT use this cache (they get a private
+    // array carrying their AO payload events alongside 4/5).
+    let mut shared_seq_enter_id: Option<String> = None;
+    let mut shared_seq_exit_id: Option<String> = None;
+
+    // AnimObject string payloads (`hkbStringEventPayload`), keyed by AO name.
+    // GLOBAL across the whole behavior (every sequence), not per-sequence:
+    // confirmed via the reference sample, where the same AO name used in two
+    // unrelated sequences (`chair1_A2` and `MountMILF_A1`) resolves to the
+    // exact same payload object. Mirrors `build_behavior_xml`'s
+    // `payload_cache`, hoisted the same way (declared once, spans every
+    // sequence) rather than reset per `seq`.
+    let mut payload_cache: Vec<(String, String)> = Vec::new();
+
     for seq in sequences {
         if seq.is_empty() {
             continue;
@@ -420,7 +482,14 @@ pub fn build_sequence_behavior_xml(
         // FNIS reserves the sequence's SARoot state ID before any of its children.
         let seq_state_id = ids.alloc();
         seq_state_ids.push(seq_state_id.clone());
-        root_entry.push((stage_event_name(seq, 0), seq_state_ids.len() - 1));
+        // Root-level entry fires on the PLAIN, un-suffixed stage-1 event
+        // name (registered separately by Bug 5), not the `_REENTER` name:
+        // `_REENTER` is used only by the sequence's own internal local
+        // wildcard to jump back to stage 1 from within. The plain name is
+        // what lets `FNIS_RootBehavior` enter the sequence fresh from
+        // outside. Confirmed against the reference's root-level wildcard
+        // array.
+        root_entry.push((seq[0].event.clone(), seq_state_ids.len() - 1));
 
         // `-AV<name>` on the stage-1 line wraps this sequence's generator in
         // hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet (see
@@ -440,6 +509,18 @@ pub fn build_sequence_behavior_xml(
         let mut stage_state_ids = Vec::new();
         let mut stage_body = String::new();
 
+        // Bug 4b: if the AnimObject set changes anywhere in the sequence,
+        // every AO stage unequips on exit (not just the last one).
+        let ao_churn = {
+            let mut distinct: Vec<&Vec<String>> = Vec::new();
+            for l in seq.iter().filter(|l| l.has_anim_objects()) {
+                if !distinct.iter().any(|d| **d == l.anim_objects) {
+                    distinct.push(&l.anim_objects);
+                }
+            }
+            distinct.len() > 1
+        };
+
         for (stage_index, line) in seq.iter().enumerate() {
             let state_id = ids.alloc();
             stage_state_ids.push(state_id.clone());
@@ -453,19 +534,95 @@ pub fn build_sequence_behavior_xml(
             let anim_path = xml_escape(&format!(r"Animations\{}\{}", pack_name, line.file));
             let state_name = xml_escape(&stage_event_name(seq, stage_index));
 
-            let enter = if stage_index == 0 {
-                let enter_id = ids.alloc();
-                stage_body.push_str(&event_prop_array(&enter_id, &[(4, None)]));
-                enter_id
-            } else {
+            let has_ao = line.has_anim_objects();
+            let is_first = stage_index == 0;
+            let is_last = stage_index == n - 1;
+
+            // Per-stage AnimObject support (Bug 4). AO-ness is per-stage (per
+            // `AnimLine`), not per-sequence: a stage gets its own private
+            // enter/exit array carrying its AO payload events alongside
+            // HeadTrackingOff/On whenever it itself has `-o` lines, no matter
+            // whether it's stage 0, a middle stage, or the last stage.
+            // Non-AO stages keep the plain shared single-event arrays from
+            // Bug 2.
+            let mut enter_events: Vec<(i32, Option<String>)> = Vec::new();
+            if is_first {
+                enter_events.push((4, None));
+            }
+            let mut new_payloads: Vec<(String, String)> = Vec::new();
+            if has_ao {
+                for ao in &line.anim_objects {
+                    let payload_id =
+                        if let Some((_, id)) = payload_cache.iter().find(|(n, _)| n == ao) {
+                            id.clone()
+                        } else {
+                            let id = ids.alloc();
+                            payload_cache.push((ao.clone(), id.clone()));
+                            new_payloads.push((id.clone(), ao.clone()));
+                            id
+                        };
+                    enter_events.push((2, Some(payload_id.clone())));
+                    enter_events.push((3, Some(payload_id)));
+                }
+            }
+
+            let enter = if enter_events.is_empty() {
                 "null".to_string()
+            } else if has_ao {
+                // Private array: this stage's own AO payload events (plus
+                // HeadTrackingOff if it's also stage 0), not shared with any
+                // other stage.
+                let id = ids.alloc();
+                for (pid, name) in &new_payloads {
+                    stage_body.push_str(&string_payload(pid, &xml_escape(name)));
+                }
+                stage_body.push_str(&event_prop_array(&id, &enter_events));
+                id
+            } else {
+                // is_first && !has_ao: the plain shared array from Bug 2.
+                match &shared_seq_enter_id {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = ids.alloc();
+                        // Shared across the whole behavior, so this goes in
+                        // the outer `body`, not the per-sequence `stage_body`.
+                        body.push_str(&event_prop_array(&id, &[(4, None)]));
+                        shared_seq_enter_id = Some(id.clone());
+                        id
+                    }
+                }
             };
-            let exit = if stage_index == n - 1 {
-                let exit_id = ids.alloc();
-                stage_body.push_str(&event_prop_array(&exit_id, &[(5, None)]));
-                exit_id
-            } else {
+
+            // Last stage: HeadTrackingOn (+ AnimObjectUnequip if AO).
+            // Non-last AO stage: AnimObjectUnequip only, but only when the
+            // sequence's AnimObject changes somewhere (Bug 4b); else null.
+            let mut exit_events: Vec<(i32, Option<String>)> = Vec::new();
+            if is_last {
+                exit_events.push((5, None));
+                if has_ao {
+                    exit_events.push((1, None));
+                }
+            } else if has_ao && ao_churn {
+                exit_events.push((1, None));
+            }
+
+            let exit = if exit_events.is_empty() {
                 "null".to_string()
+            } else if has_ao {
+                let id = ids.alloc();
+                stage_body.push_str(&event_prop_array(&id, &exit_events));
+                id
+            } else {
+                // is_last && !has_ao: the plain shared array from Bug 2.
+                match &shared_seq_exit_id {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = ids.alloc();
+                        body.push_str(&event_prop_array(&id, &[(5, None)]));
+                        shared_seq_exit_id = Some(id.clone());
+                        id
+                    }
+                }
             };
 
             let clip_id = ids.alloc();
@@ -553,7 +710,7 @@ pub fn build_sequence_behavior_xml(
     let mut transitions = String::new();
     for (event_name, idx) in &root_entry {
         let event_id = event_ids.get(event_name).copied().unwrap_or(-1);
-        transitions.push_str(&wildcard_transition(&blend_id, event_id, *idx as i32));
+        transitions.push_str(&wildcard_transition(&blend_id, event_id, *idx as i32, true));
     }
     body.push_str(&transition_array(
         &wildcard_id,
@@ -786,7 +943,25 @@ fn blend_transition(id: &str) -> String {
     )
 }
 
-fn wildcard_transition(blend_id: &str, event_id: i32, to_state: i32) -> String {
+/// `is_sequence_root`: true for `FNIS_RootBehavior`'s root-level wildcard
+/// entering a sequence's `SARoot` state from outside (the
+/// `build_sequence_behavior_xml` path); false for the plain, non-sequence
+/// `b`-line root wildcard in `build_behavior_xml`.
+///
+/// The reference sample for the sequence case carries
+/// `FLAG_TO_NESTED_STATE_ID_IS_VALID` in addition to the three flags below.
+/// NOT VERIFIED: whether `build_behavior_xml`'s `b`-line wildcard also needs
+/// this flag - no pure-`b`-line reference file was available to check (the
+/// AnimList used for this investigation has no `b`-only lines), so the
+/// `b`-line call site is left unchanged (`is_sequence_root = false`) rather
+/// than guessed at. If a `b`-only reference ever turns up, check it before
+/// assuming either branch is right.
+fn wildcard_transition(blend_id: &str, event_id: i32, to_state: i32, is_sequence_root: bool) -> String {
+    let flags = if is_sequence_root {
+        "FLAG_TO_NESTED_STATE_ID_IS_VALID|FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION"
+    } else {
+        "FLAG_DISABLE_CONDITION|FLAG_IS_GLOBAL_WILDCARD|FLAG_IS_LOCAL_WILDCARD"
+    };
     format!(
         r#"
 				<hkobject>
@@ -813,7 +988,7 @@ fn wildcard_transition(blend_id: &str, event_id: i32, to_state: i32) -> String {
 					<hkparam name="fromNestedStateId">0</hkparam>
 					<hkparam name="toNestedStateId">0</hkparam>
 					<hkparam name="priority">0</hkparam>
-					<hkparam name="flags">FLAG_DISABLE_CONDITION|FLAG_IS_GLOBAL_WILDCARD|FLAG_IS_LOCAL_WILDCARD</hkparam>
+					<hkparam name="flags">{flags}</hkparam>
 				</hkobject>"#
     )
 }
@@ -851,7 +1026,7 @@ fn local_wildcard_transition(blend_id: &str, event_id: i32, to_state: i32) -> St
 					<hkparam name="fromNestedStateId">0</hkparam>
 					<hkparam name="toNestedStateId">0</hkparam>
 					<hkparam name="priority">0</hkparam>
-					<hkparam name="flags">FLAG_DISABLE_CONDITION</hkparam>
+					<hkparam name="flags">FLAG_IS_LOCAL_WILDCARD|FLAG_DISABLE_CONDITION</hkparam>
 				</hkobject>"#
     )
 }
