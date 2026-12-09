@@ -116,30 +116,48 @@ impl Stage {
     }
 }
 
-impl EncodeBinary for Stage {
-    fn get_byte_size(&self) -> usize {
+impl Stage {
+    /// Merged, normalized (whitespace-stripped, lowercased, deduplicated) tags written to
+    /// `.slr` for this stage: `scene_tags` followed by `self.tags`.
+    pub(crate) fn merged_binary_tags(&self, scene_tags: &[String]) -> Vec<String> {
+        let mut out = Vec::with_capacity(scene_tags.len() + self.tags.len());
+        for tag in scene_tags.iter().chain(self.tags.iter()) {
+            let norm: String = tag
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .to_lowercase();
+            if !norm.is_empty() && !out.contains(&norm) {
+                out.push(norm);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn byte_size_with_scene_tags(&self, scene_tags: &[String]) -> usize {
         self.id.get_byte_size()
             + self.positions.get_byte_size()
             + self.extra.fixed_len.get_byte_size()
             + self.extra.nav_text.get_byte_size()
-            + self.tags.get_byte_size()
+            + self.merged_binary_tags(scene_tags).get_byte_size()
     }
 
-    fn write_byte(&self, buf: &mut Vec<u8>) {
+    pub(crate) fn write_byte_with_scene_tags(&self, scene_tags: &[String], buf: &mut Vec<u8>) {
         self.id.write_byte(buf);
         self.positions.write_byte(buf);
         self.extra.fixed_len.write_byte(buf);
         self.extra.nav_text.write_byte(buf);
-        self.tags
-            .iter()
-            .map(|tag| {
-                tag.chars()
-                    .filter(|c| !c.is_whitespace())
-                    .collect::<String>()
-                    .to_lowercase()
-            })
-            .collect::<Vec<_>>()
-            .write_byte(buf);
+        self.merged_binary_tags(scene_tags).write_byte(buf);
+    }
+}
+
+impl EncodeBinary for Stage {
+    fn get_byte_size(&self) -> usize {
+        self.byte_size_with_scene_tags(&[])
+    }
+
+    fn write_byte(&self, buf: &mut Vec<u8>) {
+        self.write_byte_with_scene_tags(&[], buf);
     }
 }
 
