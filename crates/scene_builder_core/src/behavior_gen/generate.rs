@@ -6,7 +6,7 @@ mod smoke_tests;
 
 use super::animlist::parse_animlist;
 use crate::package::constants::KEEP_BEHAVIOR_XML;
-use crate::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes};
+use super::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes};
 use super::paths::{behavior_path_for_list, is_fnis_animlist_layout, pack_name_from_list};
 use super::race_events::{fixed_events_for_race, race_path_from_list};
 use super::xml_graph::{build_behavior_xml, build_sequence_behavior_xml, SequenceAnim};

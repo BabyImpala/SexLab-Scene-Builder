@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use scene_builder_core::behavior_gen;
-use scene_builder_core::hkx_pack;
+use scene_builder_core::behavior_gen::hkx_pack;
 use scene_builder_core::package::project::Package;
 
 #[derive(Parser)]

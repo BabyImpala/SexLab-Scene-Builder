@@ -1,6 +1,7 @@
 //! Clean-room FNIS Behavior.hkx generation for AnimLists.
 
 mod animlist;
+pub mod hkx_pack;
 mod generate;
 mod paths;
 mod race_events;
@@ -9,7 +10,7 @@ mod xml_graph;
 use std::io;
 
 use animlist::AnimlistParseError;
-use crate::hkx_pack::HkxPackError;
+use hkx_pack::HkxPackError;
 
 pub use generate::{
     generate_behavior_for_list, generate_behavior_to, generate_behaviors_under,

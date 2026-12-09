@@ -1,6 +1,7 @@
 use super::*;
 use crate::behavior_gen::animlist::AnimLine;
-use crate::hkx_pack::{xml_to_hkx_bytes, HkxPackError};
+use crate::behavior_gen::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes, HkxPackError};
+use std::collections::HashMap;
 use havok_classes::Classes;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -376,4 +377,241 @@ fn lesbiandd_xml_diff_against_reference() {
         "XML differs from reference:\n{}",
         changed.join("\n")
     );
+}
+
+// ---------------------------------------------------------------------------
+// Semantic XML comparison against hkxconv reference output.
+//
+// hkxconv (HKX2Library) and serde-hkx write the same object graph with
+// different object numbering and order, line endings, indentation, comment
+// spacing, bit-flag order, and zero-flag spelling (`FLAG_NONE` vs `0`). This
+// compares graphs with those differences removed: an object's class, its
+// fields, and what each pointer targets (by class and name) must all match.
+// ---------------------------------------------------------------------------
+
+/// A top-level `<hkobject name="#id">` and its raw trimmed lines.
+struct XmlObject {
+    id: String,
+    class: String,
+    lines: Vec<String>,
+}
+
+/// Value of `key="..."` in a line, if present.
+fn xml_attr(line: &str, key: &str) -> Option<String> {
+    let pat = format!("{key}=\"");
+    let start = line.find(&pat)? + pat.len();
+    let end = line[start..].find('"')? + start;
+    Some(line[start..end].to_string())
+}
+
+/// Top-level objects only. Inline `<hkobject>` (no name) stays inside its parent.
+fn top_level_objects(xml: &str) -> Vec<XmlObject> {
+    let mut out = Vec::new();
+    let mut current: Option<XmlObject> = None;
+    let mut depth: i32 = 0;
+    for raw in xml.lines() {
+        let line = raw.trim().to_string();
+        let opens = line.matches("<hkobject").count() as i32;
+        let closes = line.matches("</hkobject>").count() as i32;
+        if depth == 0 && opens > 0 {
+            current = Some(XmlObject {
+                id: xml_attr(&line, "name").unwrap_or_default(),
+                class: xml_attr(&line, "class").unwrap_or_default(),
+                lines: Vec::new(),
+            });
+        }
+        if let Some(obj) = current.as_mut() {
+            obj.lines.push(line);
+        }
+        depth += opens - closes;
+        if depth == 0 && closes > 0 {
+            if let Some(obj) = current.take() {
+                out.push(obj);
+            }
+        }
+    }
+    out
+}
+
+/// Stable, id-free name for an object: its class plus its `name` or `memberPath`.
+fn object_label(obj: &XmlObject) -> String {
+    for line in &obj.lines {
+        for key in ["name=\"name\">", "name=\"memberPath\">"] {
+            if let Some(pos) = line.find(key) {
+                let value = line[pos + key.len()..].split('<').next().unwrap_or("");
+                return format!("{}:{}", obj.class, value);
+            }
+        }
+    }
+    obj.class.clone()
+}
+
+/// Sort `|`-separated flag names and drop the zero spellings, so `FLAG_NONE`,
+/// `0`, and reordered flags all compare equal. Only touches `*flags` elements.
+fn normalize_flags(line: &str) -> String {
+    let lower = line.to_ascii_lowercase();
+    let Some(pos) = lower.find("flags\"") else {
+        return line.to_string();
+    };
+    let Some(gt) = line[pos..].find('>') else {
+        return line.to_string();
+    };
+    let vstart = pos + gt + 1;
+    let vend = line[vstart..]
+        .find('<')
+        .map(|i| vstart + i)
+        .unwrap_or(line.len());
+    let value = &line[vstart..vend];
+    if !value.contains("FLAG_") && !value.contains('|') && value.trim() != "0" {
+        return line.to_string();
+    }
+    let mut parts: Vec<&str> = value
+        .split('|')
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && *p != "FLAG_NONE" && *p != "0")
+        .collect();
+    parts.sort_unstable();
+    format!("{}{}{}", &line[..vstart], parts.join("|"), &line[vend..])
+}
+
+/// Canonical text for one object: tokens in order, with pointers replaced by
+/// the target's label, ids and comments dropped, and flags normalized.
+fn canonical_object(obj: &XmlObject, ids: &HashMap<String, String>) -> String {
+    let mut tokens: Vec<String> = Vec::new();
+    for raw in &obj.lines {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with("<!--") {
+            continue;
+        }
+        let line = normalize_flags(trimmed);
+        for tok in line.split(|c: char| c == ' ' || c == '<' || c == '>' || c == '\t') {
+            if tok.is_empty() || tok.starts_with("name=\"#") {
+                continue;
+            }
+            let is_ref = tok.len() >= 5
+                && tok.starts_with('#')
+                && tok[1..].chars().all(|c| c.is_ascii_digit());
+            if is_ref {
+                match ids.get(tok) {
+                    Some(label) => tokens.push(format!("REF[{label}]")),
+                    None => tokens.push(format!("DANGLING[{tok}]")),
+                }
+            } else {
+                tokens.push(tok.to_string());
+            }
+        }
+    }
+    tokens.join("\u{1f}")
+}
+
+/// Multiset of `(class, canonical body)` for every top-level object.
+fn semantic_multiset(xml: &str) -> HashMap<String, usize> {
+    let objs = top_level_objects(xml);
+    let ids: HashMap<String, String> = objs
+        .iter()
+        .filter(|o| !o.id.is_empty())
+        .map(|o| (o.id.clone(), object_label(o)))
+        .collect();
+    let mut out: HashMap<String, usize> = HashMap::new();
+    for obj in &objs {
+        let key = format!("{}\u{1e}{}", obj.class, canonical_object(obj, &ids));
+        *out.entry(key).or_insert(0) += 1;
+    }
+    out
+}
+
+fn preview(key: &str) -> String {
+    key.replace('\u{1f}', " ")
+        .replace('\u{1e}', " ")
+        .chars()
+        .take(300)
+        .collect()
+}
+
+fn assert_semantically_equal(reference: &str, actual: &str) {
+    let want = semantic_multiset(reference);
+    let got = semantic_multiset(actual);
+    let want_total: usize = want.values().sum();
+    let got_total: usize = got.values().sum();
+
+    let mut diffs: Vec<String> = Vec::new();
+    for (key, n) in &want {
+        let m = got.get(key).copied().unwrap_or(0);
+        if m != *n {
+            diffs.push(format!(
+                "reference has {n}, actual has {m}: {}",
+                preview(key)
+            ));
+        }
+    }
+    for (key, m) in &got {
+        if !want.contains_key(key) {
+            diffs.push(format!("actual only ({m}): {}", preview(key)));
+        }
+    }
+
+    assert!(
+        diffs.is_empty() && want_total == got_total,
+        "graphs differ (reference {want_total} objects, actual {got_total}); {} mismatched shape(s):\n{}",
+        diffs.len(),
+        diffs.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
+    );
+}
+
+/// Reads a sample relative to the crate, or skips when it is absent.
+fn read_sample(rel: &str) -> Option<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
+    match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(_) => {
+            eprintln!("skip: {} missing", path.display());
+            None
+        }
+    }
+}
+
+/// hkxconv's decompile of FNIS_NCK30_Behavior.hkx.
+const HKXCONV_REFERENCE: &str = "../research/behavior_samples/hkxconv/FNIS_NCK30_Behavior.xml";
+/// serde-hkx's decompile of the same .hkx (the `OWN - ...` file).
+const SERDE_DECOMPILE: &str = "../research/behavior_samples/serde/FNIS_NCK30_Behavior.xml";
+
+/// Our decompiler should agree with hkxconv on the same binary.
+#[test]
+fn serde_hkx_decompile_matches_hkxconv_reference() {
+    let (Some(reference), Some(own)) = (read_sample(HKXCONV_REFERENCE), read_sample(SERDE_DECOMPILE))
+    else {
+        return;
+    };
+    assert_semantically_equal(&reference, &own);
+}
+
+/// Packing the reference XML and decompiling it again must not change meaning.
+#[test]
+fn pack_then_unpack_matches_hkxconv_reference() {
+    let Some(reference) = read_sample(HKXCONV_REFERENCE) else {
+        return;
+    };
+    let bytes = xml_to_hkx_bytes(&reference).unwrap_or_else(|e| panic!("{e}"));
+    let roundtrip = hkx_bytes_to_xml(&bytes).unwrap_or_else(|e| panic!("{e}"));
+    assert_semantically_equal(&reference, &roundtrip);
+}
+
+/// An object nothing points at must be rejected, not silently packed.
+#[test]
+fn orphan_object_is_rejected() {
+    let (xml, _) = inline_xml();
+    assert!(xml.contains("</hksection>"), "generated XML has no </hksection>");
+    let orphan = "<hkobject name=\"#9999\" class=\"hkbVariableBindingSet\" signature=\"0x338ad4ff\">\
+<hkparam name=\"bindings\" numelements=\"0\"></hkparam></hkobject>\n";
+    let broken = xml.replacen("</hksection>", &format!("{orphan}</hksection>"), 1);
+    match xml_to_hkx_bytes(&broken) {
+        Err(HkxPackError::GraphInvalid(msg)) => {
+            assert!(msg.contains("not reachable"), "unexpected message: {msg}");
+            assert!(msg.contains("#9999"), "orphan id missing from message: {msg}");
+        }
+        other => panic!(
+            "expected GraphInvalid for orphan, got {:?}",
+            other.map(|b| b.len())
+        ),
+    }
 }
