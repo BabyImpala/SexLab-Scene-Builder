@@ -48,11 +48,11 @@ use super::slate::{self, SlateEntry};
 use super::stage_utils;
 use super::tags_repairer;
 
-/// Runs the repair pass over every scene in `pkg`, using `pkg.pack_name` as the
-/// `anim_dir_name` the Python passed to every scene (it's resolved once per pack, not per
-/// scene — see `discovery::resolve_anim_dir_name`).
+/// Runs the repair pass over every scene in `pkg`, using `pkg.fnis_mod_name()` (resolved
+/// `anim_dir_name`, falling back to `pack_name`) as the `anim_dir_name` the Python passed to
+/// every scene.
 pub fn repair_package(pkg: &mut Package, slate_entries: &[SlateEntry]) {
-    let anim_dir_name = pkg.pack_name.clone();
+    let anim_dir_name = pkg.fnis_mod_name();
     for scene in pkg.scenes.values_mut() {
         repair_scene(scene, &anim_dir_name, slate_entries);
     }
@@ -114,6 +114,11 @@ pub fn repair_slal_pack(pkg: &mut Package, pack_dir: &Path) -> Result<(), String
 /// `anim_dir_name` is the pack's resolved `AnimDirName` (`Package::pack_name` after
 /// `discovery::resolve_anim_dir_name`, see the handoff doc §1), not the raw SLAL JSON `name`.
 pub fn repair_scene(scene: &mut Scene, anim_dir_name: &str, slate_entries: &[SlateEntry]) {
+    // All ported repair rules compare tags as lowercase strings (matching slsb-convert.py).
+    for tag in &mut scene.tags {
+        *tag = tag.to_lowercase();
+    }
+
     // `first_event_name`: the Python read `stages[0]['positions'][0]['event'][0]`
     // unconditionally (crashing on an empty scene); an empty/missing event here just yields
     // an empty string, same effective behavior for every rule that consumes it.

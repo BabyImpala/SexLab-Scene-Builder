@@ -13,8 +13,11 @@ use super::super::project::{
     Package,
 };
 use super::discovery;
-use super::offsets::{apply_legacy_center_adjust, invisfurn_furniture_offset};
-use super::repair::pipeline::apply_flexible_futa_package;
+use super::offsets::{
+    apply_legacy_center_adjust, invisfurn_furniture_offset, invisfurn_furniture_types,
+};
+use super::repair::pipeline::{apply_flexible_futa_package, repair_package};
+use super::repair::slate::load_slate_actionlogs_dir;
 
 impl Package {
     /// Import a SLAL pack from either a specific SLAL `.json` file or a pack folder:
@@ -75,8 +78,8 @@ impl Package {
             // Lock the real on-disk AnimDirName so later edits to the "Package Name"
             // field don't rename the exported meshes folder.
             prjct.anim_dir_name = anim_dir_name;
-            // Re-check InvisFurn marker offsets using the resolved AnimDirName in case
-            // the SLAL JSON's "name" didn't indicate an InvisFurn pack.
+            // Re-check InvisFurn marker offsets & furniture types using the resolved
+            // AnimDirName in case the SLAL JSON's "name" didn't indicate an InvisFurn pack.
             for scene in prjct.scenes.values_mut() {
                 if scene.furniture.offset == crate::definitions::Offset::default() {
                     if let Some(marker_offset) = invisfurn_furniture_offset(
@@ -85,6 +88,18 @@ impl Package {
                         &scene.tags,
                     ) {
                         scene.furniture.offset = marker_offset;
+                    }
+                }
+                let is_default_furn = scene.furniture.furni_types.is_empty()
+                    || (scene.furniture.furni_types.len() == 1
+                        && scene.furniture.furni_types[0] == "None");
+                if is_default_furn {
+                    if let Some(furn_types) = invisfurn_furniture_types(
+                        &prjct.anim_dir_name,
+                        &scene.name,
+                        &scene.tags,
+                    ) {
+                        scene.furniture.furni_types = furn_types;
                     }
                 }
             }
@@ -108,6 +123,46 @@ impl Package {
         // after the FNIS enrich, which matches by event name
         let resolved = prjct.resolve_events_to_hkx_files_opt(&fnis_lists, pack_dir.as_deref());
         log::info!("Resolved {} event(s) to their .hkx file names", resolved);
+
+        // Run the SLAL -> SexLab P+ repair pass (tag cleanup, SLATE logs if present,
+        // actor flags/scaling, furniture allow_bed/invisfurn, and per-position InterType
+        // tag inference). Must run after FNIS enrich so `anim_obj` is already populated.
+        if let Some(p) = progress {
+            p.set_message("Repairing SLAL tags & positions…");
+            p.set_fraction(0.8);
+        }
+        let slate_entries = pack_dir
+            .as_deref()
+            .and_then(|dir| match load_slate_actionlogs_dir(dir) {
+                Ok(entries) => Some(entries),
+                Err(e) => {
+                    log::warn!("Skipping SLATE action logs in {}: {e}", dir.display());
+                    None
+                }
+            })
+            .unwrap_or_default();
+        repair_package(&mut prjct, &slate_entries);
+        // Re-canonicalize official tag casing for the GUI (custom tags stay unchanged).
+        for scene in prjct.scenes.values_mut() {
+            let mut canonical_scene = Vec::with_capacity(scene.tags.len());
+            for t in &scene.tags {
+                let c = canonical_tag(t);
+                if !c.is_empty() && !contains_tag(&canonical_scene, &c) {
+                    canonical_scene.push(c);
+                }
+            }
+            scene.tags = canonical_scene;
+            for stage in &mut scene.stages {
+                let mut canonical_stage = Vec::with_capacity(stage.tags.len());
+                for t in &stage.tags {
+                    let c = canonical_tag(t);
+                    if !c.is_empty() && !contains_tag(&canonical_stage, &c) {
+                        canonical_stage.push(c);
+                    }
+                }
+                stage.tags = canonical_stage;
+            }
+        }
 
         if let Some(p) = progress {
             p.set_fraction(1.0);
@@ -310,6 +365,11 @@ impl Package {
                 invisfurn_furniture_offset(&prjct.pack_name, &scene.name, &scene.tags)
             {
                 scene.furniture.offset = marker_offset;
+            }
+            if let Some(furn_types) =
+                invisfurn_furniture_types(&prjct.pack_name, &scene.name, &scene.tags)
+            {
+                scene.furniture.furni_types = furn_types;
             }
             // Name each stage after its HKX (minus the `_A<n>` token, keeping `_S<n>`)
             // so the graph shows meaningful names right after import.

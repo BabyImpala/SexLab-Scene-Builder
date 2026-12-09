@@ -816,12 +816,13 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
     let find = |name: &str| pack.scenes.values().find(|s| s.name == name).unwrap();
 
     // Multi-actor InvisFurn Table: CalcCenterAdjuster halves 56 -> 28,
-    // and markerTable.nif rim delta (-22.9) lands on scene.furniture.offset.
+    // and markerTable.nif rim delta (-22.9) + Table furniture type land on scene.furniture.
     let table = find("Anubs Adult Table (Invisible)");
     assert_eq!(table.stages[0].positions[0].offset.y, 28.0);
     assert_eq!(table.stages[0].positions[1].offset.y, 28.0);
     assert_eq!(table.furniture.offset.y, -22.9);
     assert_eq!(table.furniture.offset.r, 0.0);
+    assert_eq!(table.furniture.furni_types, vec!["Table"]);
 
     // Export round-trip: ignores furniture.offset (marker restores it in Legacy)
     // and inverts CalcCenterAdjuster so forward returns to 56 on both actors.
