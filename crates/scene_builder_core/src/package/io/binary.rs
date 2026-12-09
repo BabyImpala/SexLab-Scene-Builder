@@ -19,7 +19,7 @@ impl Package {
         );
         self.write_byte(&mut buf);
         fs::create_dir_all(&target_dir)?;
-        fs::File::create(target_dir.join(project_name))?.write(&buf)?;
+        fs::File::create(target_dir.join(project_name))?.write_all(&buf)?;
         Ok(())
     }
 }
@@ -44,10 +44,14 @@ impl EncodeBinary for Package {
         self.pack_name.write_byte(buf);
         self.pack_author.write_byte(buf);
         self.prefix_hash.write_byte(buf);
-        buf.extend_from_slice(&(self.scenes.len() as u64).to_be_bytes());
-        self.scenes
-            .iter()
-            .filter(|(_, scene)| !scene.has_warnings && !scene.stages.is_empty())
-            .for_each(|(_, scene)| scene.write_byte(buf));
+        let valid_scenes: Vec<_> = self
+            .scenes
+            .values()
+            .filter(|scene| !scene.has_warnings && !scene.stages.is_empty())
+            .collect();
+        (valid_scenes.len() as u64).write_byte(buf);
+        for scene in valid_scenes {
+            scene.write_byte(buf);
+        }
     }
 }
