@@ -91,21 +91,28 @@ impl SceneBuilderApp {
         });
     }
 
-    pub(crate) fn start_slal_pack_import(&mut self, dir: PathBuf) {
+    pub(crate) fn start_slal_pack_import(&mut self, path: PathBuf) {
         // The pack's animation files are what the HKX preview needs to find.
-        self.add_hkx_root(dir.clone());
+        let hkx_root = if path.is_file() {
+            package::slal::discovery::resolve_pack_root(&path)
+        } else {
+            Some(path.clone())
+        };
+        if let Some(root) = hkx_root {
+            self.add_hkx_root(root);
+        }
         let tx = self.job_tx.clone();
         self.job = JobUi {
             active: true,
-            title: "Import SLAL pack".into(),
-            message: "Scanning folder…".into(),
+            title: "Import SLAL".into(),
+            message: "Reading SLAL JSON…".into(),
             fraction: constants::PROGRESS_IMPORT_INITIAL,
         };
         thread::spawn(move || {
             let progress = ChannelProgress::new(tx.clone());
-            progress.set_title("Import SLAL pack");
-            progress.set_message("Reading pack…");
-            match package::project::Package::import_slal_pack_enriched(dir, Some(&progress)) {
+            progress.set_title("Import SLAL");
+            progress.set_message("Reading SLAL JSON…");
+            match package::project::Package::import_slal_pack_enriched(path, Some(&progress)) {
                 Ok(pack) => {
                     let n = pack.scenes.len();
                     let _ = tx.send(JobEvent::PackageUpdated {

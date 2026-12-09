@@ -847,3 +847,144 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn import_slal_specific_json_from_multi_pack_mod_resolves_root_and_enriches() {
+    use scene_builder_core::package::slal::discovery::resolve_pack_root;
+
+    let tmp = std::env::temp_dir().join(format!("slsb_multi_slal_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let json_dir = tmp.join("SLAnims").join("json");
+    let source_dir = tmp.join("SLAnims").join("source");
+    let human_anim_dir = tmp
+        .join("meshes")
+        .join("actors")
+        .join("character")
+        .join("animations")
+        .join("Anub");
+    let creature_anim_dir = tmp
+        .join("meshes")
+        .join("actors")
+        .join("canine")
+        .join("animations")
+        .join("AnubC");
+    fs::create_dir_all(&json_dir).unwrap();
+    fs::create_dir_all(&source_dir).unwrap();
+    fs::create_dir_all(&human_anim_dir).unwrap();
+    fs::create_dir_all(&creature_anim_dir).unwrap();
+
+    let human_json = json_dir.join("Anub_Human.json");
+    fs::write(
+        &human_json,
+        r#"{
+  "name": "Anub's Human",
+  "animations": [
+    {
+      "name": "Human Scene",
+      "tags": "Vaginal,MF",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "Anub_HScene_A1_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let creature_json = json_dir.join("Anub_Creature.json");
+    fs::write(
+        &creature_json,
+        r#"{
+  "name": "Anub's Creature",
+  "animations": [
+    {
+      "name": "Wolf Scene",
+      "creature_race": "Canines",
+      "tags": "Creature,Canine",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "AnubC_Wolf_A1_S1" }] },
+        { "type": "CreatureMale", "race": "Canines", "stages": [{ "id": "AnubC_Wolf_A2_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    // Author source file only for the human pack (creature pack tests FNIS-based fallback).
+    fs::write(source_dir.join("Anub_Human.txt"), "anim_dir(\"Anub\")\n").unwrap();
+
+    // Include a non-UTF-8 byte in a comment to verify lossy FNIS list reading.
+    let mut human_fnis = b"' Anub\x92s comment\r\n".to_vec();
+    human_fnis.extend_from_slice(
+        b"s -o,AVbHumanoidFootIKDisable Anub_HScene_A1_S1 HScene_A1_S1.hkx AOBed\r\n",
+    );
+    fs::write(human_anim_dir.join("FNIS_Anub_List.txt"), human_fnis).unwrap();
+
+    fs::write(
+        creature_anim_dir.join("FNIS_AnubC_canine_List.txt"),
+        "s AnubC_Wolf_A2_S1 Wolf_A2_S1.hkx\r\n",
+    )
+    .unwrap();
+
+    assert_eq!(resolve_pack_root(&human_json), Some(tmp.clone()));
+    assert_eq!(resolve_pack_root(&creature_json), Some(tmp.clone()));
+
+    // Importing Anub_Human.json imports only the human pack, resolves AnimDirName from source,
+    // enriches AnimObjects & FootIK, and resolves event -> HKX stem.
+    let human_pack = Package::import_slal_pack_enriched(human_json, None).unwrap();
+    assert_eq!(human_pack.pack_name, "Anub's Human");
+    assert_eq!(human_pack.anim_dir_name, "Anub");
+    assert_eq!(human_pack.scenes.len(), 1);
+    let h_scene = human_pack.scenes.values().next().unwrap();
+    assert_eq!(h_scene.name, "Human Scene");
+    assert_eq!(h_scene.stages[0].positions[0].anim_obj, "AOBed");
+    assert!(h_scene.stages[0].positions[0].foot_ik_disable);
+    assert_eq!(h_scene.stages[0].positions[0].event, vec!["HScene_A1_S1"]);
+
+    // Importing Anub_Creature.json (no source file, and character/animations only has "Anub")
+    // still resolves AnimDirName to "AnubC" via its matched canine FNIS list.
+    let creature_pack = Package::import_slal_pack_enriched(creature_json, None).unwrap();
+    assert_eq!(creature_pack.pack_name, "Anub's Creature");
+    assert_eq!(creature_pack.anim_dir_name, "AnubC");
+    assert_eq!(creature_pack.scenes.len(), 1);
+    let c_scene = creature_pack.scenes.values().next().unwrap();
+    assert_eq!(c_scene.name, "Wolf Scene");
+    assert_eq!(c_scene.stages[0].positions[1].event, vec!["Wolf_A2_S1"]);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn import_slal_standalone_json_has_no_mod_root_and_imports_cleanly() {
+    use scene_builder_core::package::slal::discovery::resolve_pack_root;
+
+    let tmp = std::env::temp_dir().join(format!("slsb_standalone_slal_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let json = tmp.join("LoosePack.json");
+    fs::write(
+        &json,
+        r#"{
+  "name": "LoosePack",
+  "animations": [
+    {
+      "name": "Solo",
+      "tags": "Solo",
+      "actors": [
+        { "type": "Female", "stages": [{ "id": "Loose_Solo_A1_S1" }] }
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    assert_eq!(resolve_pack_root(&json), None);
+    let pack = Package::import_slal_pack_enriched(json, None).unwrap();
+    assert_eq!(pack.pack_name, "LoosePack");
+    assert_eq!(pack.scenes.len(), 1);
+
+    let _ = fs::remove_dir_all(&tmp);
+}

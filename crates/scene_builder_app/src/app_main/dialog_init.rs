@@ -21,8 +21,9 @@ impl SceneBuilderApp {
         let tx = self.dialog_tx.clone();
         thread::spawn(move || {
             let path = FileDialog::new()
-                .set_title("Import SLAL pack (folder)")
-                .pick_folder();
+                .set_title("Import SLAL JSON")
+                .add_filter("SLAL JSON", &["json"])
+                .pick_file();
             let _ = match path {
                 Some(p) => tx.send(DialogResult::OpenSLAL(p)),
                 None => tx.send(DialogResult::Cancelled),
