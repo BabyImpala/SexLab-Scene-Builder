@@ -772,3 +772,78 @@ fn slal_footik_flag_round_trips_from_fnis_list_to_slal_export_only() {
     );
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
+    let tmp = std::env::temp_dir().join(format!("slsb_slal_offsets_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let json = tmp.join("pack.json");
+    fs::write(
+        &json,
+        r#"{
+  "name": "Anubs Invisible Furniture",
+  "animations": [
+    {
+      "name": "Anubs Adult Table (Invisible)",
+      "tags": "Anubs,Vaginal,MF,InvisFurn,Table",
+      "actors": [
+        {"type": "Female", "stages": [{"id": "Anubs_a_table_A1_S1", "forward": 56}]},
+        {"type": "Male", "stages": [{"id": "Anubs_a_table_A2_S1", "forward": 56}]}
+      ]
+    },
+    {
+      "name": "Regular Floor",
+      "tags": "Vaginal,MF",
+      "actors": [
+        {"type": "Female", "stages": [{"id": "Floor_A1_S1"}]},
+        {"type": "Male", "stages": [{"id": "Floor_A2_S1", "forward": 40}]}
+      ]
+    },
+    {
+      "name": "Solo Anim",
+      "tags": "Solo",
+      "actors": [
+        {"type": "Female", "stages": [{"id": "Solo_A1_S1", "forward": 15}]}
+      ]
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let pack = Package::parse_slal_json(json).unwrap();
+    let find = |name: &str| pack.scenes.values().find(|s| s.name == name).unwrap();
+
+    // Multi-actor InvisFurn Table: CalcCenterAdjuster halves 56 -> 28,
+    // and markerTable.nif rim delta (-22.9) lands on scene.furniture.offset.
+    let table = find("Anubs Adult Table (Invisible)");
+    assert_eq!(table.stages[0].positions[0].offset.y, 28.0);
+    assert_eq!(table.stages[0].positions[1].offset.y, 28.0);
+    assert_eq!(table.furniture.offset.y, -22.9);
+    assert_eq!(table.furniture.offset.r, 0.0);
+
+    // Export round-trip: ignores furniture.offset (marker restores it in Legacy)
+    // and inverts CalcCenterAdjuster so forward returns to 56 on both actors.
+    let exported_table = scene_to_slal_animation(table).unwrap();
+    assert_eq!(exported_table["actors"][0]["stages"][0]["forward"], 56.0);
+    assert_eq!(exported_table["actors"][1]["stages"][0]["forward"], 56.0);
+
+    // Asymmetric 2P scene: (0, 40) -> (-20, +20), and exports back to (omitted/0, 40).
+    let floor = find("Regular Floor");
+    assert_eq!(floor.stages[0].positions[0].offset.y, -20.0);
+    assert_eq!(floor.stages[0].positions[1].offset.y, 20.0);
+    assert_eq!(floor.furniture.offset.y, 0.0);
+
+    let exported_floor = scene_to_slal_animation(floor).unwrap();
+    assert!(exported_floor["actors"][0]["stages"][0].get("forward").is_none());
+    assert_eq!(exported_floor["actors"][1]["stages"][0]["forward"], 40.0);
+
+    // Solo scene: untouched on import and export.
+    let solo = find("Solo Anim");
+    assert_eq!(solo.stages[0].positions[0].offset.y, 15.0);
+    let exported_solo = scene_to_slal_animation(solo).unwrap();
+    assert_eq!(exported_solo["actors"][0]["stages"][0]["forward"], 15.0);
+
+    let _ = fs::remove_dir_all(&tmp);
+}

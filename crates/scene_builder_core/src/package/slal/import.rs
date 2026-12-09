@@ -13,6 +13,7 @@ use super::super::project::{
     Package,
 };
 use super::discovery;
+use super::offsets::{apply_legacy_center_adjust, invisfurn_furniture_offset};
 use super::repair::pipeline::apply_flexible_futa_package;
 
 impl Package {
@@ -53,6 +54,19 @@ impl Package {
             // Lock the real on-disk AnimDirName so later edits to the "Package Name"
             // field don't rename the exported meshes folder.
             prjct.anim_dir_name = anim_dir_name;
+            // Re-check InvisFurn marker offsets using the resolved AnimDirName in case
+            // the SLAL JSON's "name" didn't indicate an InvisFurn pack.
+            for scene in prjct.scenes.values_mut() {
+                if scene.furniture.offset == crate::definitions::Offset::default() {
+                    if let Some(marker_offset) = invisfurn_furniture_offset(
+                        &prjct.anim_dir_name,
+                        &scene.name,
+                        &scene.tags,
+                    ) {
+                        scene.furniture.offset = marker_offset;
+                    }
+                }
+            }
         }
 
         if !fnis_lists.is_empty() {
@@ -206,6 +220,10 @@ impl Package {
                     }
                 }
             }
+            // Legacy SexLab applies CalcCenterAdjuster to every multi-actor stage.
+            for stage in &mut scene.stages {
+                apply_legacy_center_adjust(stage);
+            }
             // finalize stage data, adding climax to last positions
             let tags = animation["tags"]
                 .as_str()
@@ -264,6 +282,11 @@ impl Package {
                 }
             }
             scene.tags = tags;
+            if let Some(marker_offset) =
+                invisfurn_furniture_offset(&prjct.pack_name, &scene.name, &scene.tags)
+            {
+                scene.furniture.offset = marker_offset;
+            }
             // Name each stage after its HKX (minus the `_A<n>` token, keeping `_S<n>`)
             // so the graph shows meaningful names right after import.
             for stage in &mut scene.stages {
