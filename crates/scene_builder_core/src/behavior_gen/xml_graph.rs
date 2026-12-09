@@ -308,16 +308,20 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
 ///   transition per sequence. `_REENTER` itself is fired only from inside
 ///   the sequence's own local-wildcard array, never by the root.
 ///
-/// A sequence whose stage-1 (`s`) line carries a `-AV<varname>` option (e.g.
-/// `-AVbHumanoidFootIKDisable`) has its `SARoot` state's `generator` wrapped:
+/// Every sequence's `SARoot` state's `generator` is wrapped, whether or not
+/// its stage-1 (`s`) line carries a `-AV<varname>` option (e.g.
+/// `-AVbHumanoidFootIKDisable`):
 /// `SARoot -> hkbModifierGenerator("<base>_MG") -> { modifier: BSIsActiveModifier("<base>_IsActive")
 /// (variableBindingSet binds bIsActive0 to the AV variable and bIsActive1 to
-/// `bAnimationDriven`), generator: the sequence's `_StM` (unchanged) }`.
-/// Confirmed against a second reference sample (`FNIS_NCK30_Behavior.hkx`,
-/// every sequence using `-AV`). Each distinct AV variable name used anywhere
-/// in the list adds one `VARIABLE_TYPE_BOOL` entry to the behavior's
-/// variable table (after the 2 fixed variables), shared by every sequence
-/// that references it.
+/// `bAnimationDriven` when present; with no `-AV` option, bIsActive0 binds
+/// only to `bAnimationDriven` and there is no bIsActive1 binding), generator:
+/// the sequence's `_StM` (unchanged) }`. Confirmed against a second reference
+/// sample (`FNIS_NCK30_Behavior.hkx`, every sequence using `-AV`) and against
+/// the one no-option sequence in the `FNIS_Anubs_Human_List.txt` sample
+/// (`Anubs_D6B_A2_S1`), which still carries the wrapper. Each distinct AV
+/// variable name used anywhere in the list adds one `VARIABLE_TYPE_BOOL`
+/// entry to the behavior's variable table (after the 2 fixed variables),
+/// shared by every sequence that references it.
 ///
 /// AnimObjects (`-o`) on sequence stages: a stage carrying `-o` gets its own
 /// private `enterNotifyEvents`/`exitNotifyEvents` array (events `AnimObjLoad`
@@ -497,15 +501,14 @@ pub fn build_sequence_behavior_xml(
         // array.
         root_entry.push((seq[0].event.clone(), seq_state_ids.len() - 1));
 
-        // `-AV<name>` on the stage-1 line wraps this sequence's generator in
-        // hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet (see
+        // Every sequence's generator is wrapped in
+        // hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet,
+        // whether or not the stage-1 line carries a `-AV<name>` option (see
         // this fn's doc comment). IDs reserved SARoot -> MG -> BSIA -> VBS -> StM.
-        let av_wrapper = seq[0].av_variable().map(|name| {
-            let mg_id = ids.alloc();
-            let bsia_id = ids.alloc();
-            let vbs_id = ids.alloc();
-            (mg_id, bsia_id, vbs_id, name.to_string())
-        });
+        let mg_id = ids.alloc();
+        let bsia_id = ids.alloc();
+        let vbs_id = ids.alloc();
+        let av_name = seq[0].av_variable().map(|name| name.to_string());
 
         let seq_sm_id = ids.alloc();
         // Shared local-wildcard transitions array: one entry per stage,
@@ -515,17 +518,18 @@ pub fn build_sequence_behavior_xml(
         let mut stage_state_ids = Vec::new();
         let mut stage_body = String::new();
 
-        // Bug 4b: if the AnimObject set changes anywhere in the sequence,
-        // every AO stage unequips on exit (not just the last one).
-        let ao_churn = {
-            let mut distinct: Vec<&Vec<String>> = Vec::new();
-            for l in seq.iter().filter(|l| l.has_anim_objects()) {
-                if !distinct.iter().any(|d| **d == l.anim_objects) {
-                    distinct.push(&l.anim_objects);
-                }
-            }
-            distinct.len() > 1
-        };
+        // Bug 4b: if the AnimObject set ever changes between two
+        // textually-consecutive stages (an add, a drop, or a swap — not just
+        // among the AO-bearing lines, but including transitions into/out of
+        // a plain non-AO line), every non-last stage unequips on exit, not
+        // just the stages that themselves carry AO (confirmed against
+        // reference: e.g. `Anubs_Bed_P_A2`, where only stage 1 has AO but
+        // every later stage still fires `AnimObjectUnequip` on exit).
+        // Sequences where the AO set never changes at all (e.g.
+        // `Anubs_Bed_P_A1`, same AO on every stage) only unequip on the
+        // final stage's exit.
+        let ao_churn = seq.windows(2).any(|w| w[0].anim_objects != w[1].anim_objects);
+        let seq_has_any_ao = seq.iter().any(|l| l.has_anim_objects());
 
         for (stage_index, line) in seq.iter().enumerate() {
             let state_id = ids.alloc();
@@ -559,7 +563,10 @@ pub fn build_sequence_behavior_xml(
             if has_ao {
                 for ao in &line.anim_objects {
                     let payload_id =
-                        if let Some((_, id)) = payload_cache.iter().find(|(n, _)| n == ao) {
+                        if let Some((_, id)) = payload_cache
+                            .iter()
+                            .find(|(n, _)| n.eq_ignore_ascii_case(ao))
+                        {
                             id.clone()
                         } else {
                             let id = ids.alloc();
@@ -599,27 +606,26 @@ pub fn build_sequence_behavior_xml(
                 }
             };
 
-            // Last stage: HeadTrackingOn (+ AnimObjectUnequip if AO).
-            // Non-last AO stage: AnimObjectUnequip only, but only when the
-            // sequence's AnimObject changes somewhere (Bug 4b); else null.
+            // Last stage: HeadTrackingOn (+ AnimObjectUnequip whenever the
+            // sequence has AO anywhere, even if this exact stage doesn't).
+            // Non-last stage: AnimObjectUnequip only when the sequence's
+            // AnimObject set changes somewhere (Bug 4b), regardless of
+            // whether this particular stage itself carries AO.
             let mut exit_events: Vec<(i32, Option<String>)> = Vec::new();
             if is_last {
                 exit_events.push((5, None));
-                if has_ao {
+                if seq_has_any_ao {
                     exit_events.push((1, None));
                 }
-            } else if has_ao && ao_churn {
+            } else if ao_churn {
                 exit_events.push((1, None));
             }
 
             let exit = if exit_events.is_empty() {
                 "null".to_string()
-            } else if has_ao {
-                let id = ids.alloc();
-                stage_body.push_str(&event_prop_array(&id, &exit_events));
-                id
-            } else {
-                // is_last && !has_ao: the plain shared array from Bug 2.
+            } else if is_last && !seq_has_any_ao {
+                // The only shared/deduped exit array: plain HeadTrackingOn,
+                // reused across every such last stage.
                 match &shared_seq_exit_id {
                     Some(id) => id.clone(),
                     None => {
@@ -629,6 +635,14 @@ pub fn build_sequence_behavior_xml(
                         id
                     }
                 }
+            } else {
+                // Every other case gets its own private array, never
+                // deduped/shared — confirmed against reference: every
+                // AnimObjectUnequip-only array is a distinct object even
+                // when its content is identical to others elsewhere.
+                let id = ids.alloc();
+                stage_body.push_str(&event_prop_array(&id, &exit_events));
+                id
             };
 
             let clip_id = ids.alloc();
@@ -672,31 +686,32 @@ pub fn build_sequence_behavior_xml(
             "null",
         ));
 
-        // SARoot's generator is the StM directly, unless `-AV<name>` wraps it
-        // in hkbModifierGenerator/BSIsActiveModifier/hkbVariableBindingSet.
-        let sa_root_generator = if let Some((mg_id, bsia_id, vbs_id, av_name)) = &av_wrapper {
-            let base = xml_escape(&seq[0].event);
-            let av_index = register_variable(av_name, &mut variables, &mut variable_ids);
-            let driven_index = variable_ids["bAnimationDriven"];
-            body.push_str(&variable_binding_set(
-                vbs_id,
-                &[("bIsActive0", av_index), ("bIsActive1", driven_index)],
-            ));
-            body.push_str(&is_active_modifier(
-                bsia_id,
-                &format!("{base}_IsActive"),
-                vbs_id,
-            ));
-            body.push_str(&modifier_generator(
-                mg_id,
-                &format!("{base}_MG"),
-                bsia_id,
-                &seq_sm_id,
-            ));
-            mg_id.clone()
-        } else {
-            seq_sm_id.clone()
+        // SARoot's generator is always the MG wrapper around the
+        // BSIsActiveModifier around the StM. With no `-AV<name>` option,
+        // bIsActive0 binds only to `bAnimationDriven` (a single binding,
+        // no bIsActive1), matching the reference's no-AV sequences.
+        let base = xml_escape(&seq[0].event);
+        let driven_index = variable_ids["bAnimationDriven"];
+        let bindings: Vec<(&str, i32)> = match &av_name {
+            Some(name) => {
+                let av_index = register_variable(name, &mut variables, &mut variable_ids);
+                vec![("bIsActive0", av_index), ("bIsActive1", driven_index)]
+            }
+            None => vec![("bIsActive0", driven_index)],
         };
+        body.push_str(&variable_binding_set(&vbs_id, &bindings));
+        body.push_str(&is_active_modifier(
+            &bsia_id,
+            &format!("{base}_IsActive"),
+            &vbs_id,
+        ));
+        body.push_str(&modifier_generator(
+            &mg_id,
+            &format!("{base}_MG"),
+            &bsia_id,
+            &seq_sm_id,
+        ));
+        let sa_root_generator = mg_id.clone();
 
         body.push_str(&state_info(
             &seq_state_id,
