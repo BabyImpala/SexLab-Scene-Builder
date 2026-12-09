@@ -50,6 +50,34 @@ impl IdGen {
 /// the enter slot but emitted before the enter array; idles wildcard is
 /// allocated before the blend effect but emitted after it; graph data is
 /// allocated before variable/string data but emitted after them.
+/// Shared AnimObject payload-cache lookup used by both `build_behavior_xml`
+/// and `build_sequence_behavior_xml`. Looks up (or allocates) the
+/// `hkbStringEventPayload` object id for an AnimObject name.
+///
+/// Comparison is case-insensitive (ASCII) — the reference treats AnimObject
+/// names that differ only in casing (e.g. `Anubsquirt` / `anubsquirt`) as the
+/// same object and reuses a single payload for all of them (Bug 3). The
+/// cache stores (and later writes out) the *first-seen literal spelling*,
+/// not a normalized form, since that's the spelling the reference keeps.
+fn payload_id_for(
+    payload_cache: &mut Vec<(String, String)>,
+    new_payloads: &mut Vec<(String, String)>,
+    ids: &mut IdGen,
+    ao: &str,
+) -> String {
+    if let Some((_, id)) = payload_cache
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(ao))
+    {
+        id.clone()
+    } else {
+        let id = ids.alloc();
+        payload_cache.push((ao.to_string(), id.clone()));
+        new_payloads.push((id.clone(), ao.to_string()));
+        id
+    }
+}
+
 pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&str]) -> String {
     assert!(
         fixed_events.len() == 11,
@@ -88,15 +116,8 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
             let mut new_payloads: Vec<(String, String)> = Vec::new();
             let mut enter_events: Vec<(i32, Option<String>)> = vec![(4, None)];
             for ao in &line.anim_objects {
-                let payload_id = if let Some((_, id)) = payload_cache.iter().find(|(n, _)| n == ao)
-                {
-                    id.clone()
-                } else {
-                    let id = ids.alloc();
-                    payload_cache.push((ao.clone(), id.clone()));
-                    new_payloads.push((id.clone(), ao.clone()));
-                    id
-                };
+                let payload_id =
+                    payload_id_for(&mut payload_cache, &mut new_payloads, &mut ids, ao);
                 enter_events.push((2, Some(payload_id.clone())));
                 enter_events.push((3, Some(payload_id)));
             }
@@ -563,17 +584,7 @@ pub fn build_sequence_behavior_xml(
             if has_ao {
                 for ao in &line.anim_objects {
                     let payload_id =
-                        if let Some((_, id)) = payload_cache
-                            .iter()
-                            .find(|(n, _)| n.eq_ignore_ascii_case(ao))
-                        {
-                            id.clone()
-                        } else {
-                            let id = ids.alloc();
-                            payload_cache.push((ao.clone(), id.clone()));
-                            new_payloads.push((id.clone(), ao.clone()));
-                            id
-                        };
+                        payload_id_for(&mut payload_cache, &mut new_payloads, &mut ids, ao);
                     enter_events.push((2, Some(payload_id.clone())));
                     enter_events.push((3, Some(payload_id)));
                 }
