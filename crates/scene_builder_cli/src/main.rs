@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use scene_builder_core::behavior_gen;
+use scene_builder_core::hkx_pack;
 use scene_builder_core::package::project::Package;
 
 #[derive(Parser)]
@@ -50,6 +51,26 @@ enum Commands {
         /// Root folder containing FNIS_*_List.txt files
         #[arg(short = 'i', long = "in")]
         in_path: PathBuf,
+    },
+    /// Convert a Havok XML file to an SSE .hkx
+    #[command(name = "xml-to-hkx")]
+    XmlToHkx {
+        /// Input .xml file
+        #[arg(short = 'i', long = "in")]
+        in_path: PathBuf,
+        /// Output .hkx file (default: next to the input, same name)
+        #[arg(short = 'o', long = "out")]
+        out_path: Option<PathBuf>,
+    },
+    /// Convert a .hkx file (SE or LE) to Havok XML
+    #[command(name = "hkx-to-xml")]
+    HkxToXml {
+        /// Input .hkx file
+        #[arg(short = 'i', long = "in")]
+        in_path: PathBuf,
+        /// Output .xml file (default: next to the input, same name)
+        #[arg(short = 'o', long = "out")]
+        out_path: Option<PathBuf>,
     },
 }
 
@@ -108,6 +129,26 @@ fn generate_behaviors(in_path: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+fn hkx_to_xml(in_path: PathBuf, out_path: Option<PathBuf>) -> Result<(), String> {
+    if !in_path.is_file() || !in_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hkx")) {
+        return Err("input is not an existing .hkx file".to_string());
+    }
+    let out = out_path.unwrap_or_else(|| in_path.with_extension("xml"));
+    hkx_pack::hkx_file_to_xml(&in_path, &out).map_err(|e| e.to_string())?;
+    println!("Wrote {}", out.display());
+    Ok(())
+}
+
+fn xml_to_hkx(in_path: PathBuf, out_path: Option<PathBuf>) -> Result<(), String> {
+    if !in_path.is_file() || !in_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xml")) {
+        return Err("input is not an existing .xml file".to_string());
+    }
+    let out = out_path.unwrap_or_else(|| in_path.with_extension("hkx"));
+    hkx_pack::xml_file_to_hkx(&in_path, &out).map_err(|e| e.to_string())?;
+    println!("Wrote {}", out.display());
+    Ok(())
+}
+
 /// Print library `log` records to stdout so CLI users see similar progress output.
 struct StdoutLogger;
 
@@ -143,6 +184,8 @@ fn main() -> ExitCode {
         } => build(in_path, out_dir, slal),
         Commands::ExportSLAL { in_path, out_dir } => export_slal(in_path, out_dir),
         Commands::GenerateBehaviors { in_path } => generate_behaviors(in_path),
+        Commands::HkxToXml { in_path, out_path } => hkx_to_xml(in_path, out_path),
+        Commands::XmlToHkx { in_path, out_path } => xml_to_hkx(in_path, out_path),
     };
 
     match result {

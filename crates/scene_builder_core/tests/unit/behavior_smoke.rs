@@ -1,6 +1,6 @@
 use super::*;
 use crate::behavior_gen::animlist::AnimLine;
-use crate::behavior_gen::hkx_pack::{xml_to_hkx_bytes, HkxPackError};
+use crate::hkx_pack::{xml_to_hkx_bytes, HkxPackError};
 use havok_classes::Classes;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};

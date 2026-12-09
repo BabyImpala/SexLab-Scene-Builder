@@ -2,7 +2,6 @@
 
 mod animlist;
 mod generate;
-mod hkx_pack;
 mod paths;
 mod race_events;
 mod xml_graph;
@@ -10,9 +9,11 @@ mod xml_graph;
 use std::io;
 
 use animlist::AnimlistParseError;
-use hkx_pack::HkxPackError;
+use crate::hkx_pack::HkxPackError;
 
-pub use generate::{generate_behavior_for_list, generate_behavior_to, generate_behaviors_under};
+pub use generate::{
+    generate_behavior_for_list, generate_behavior_to, generate_behaviors_under,
+};
 pub use paths::{behavior_path_for_list, pack_name_from_list};
 
 #[derive(Debug)]

@@ -5,7 +5,8 @@
 mod smoke_tests;
 
 use super::animlist::parse_animlist;
-use super::hkx_pack::xml_to_hkx_bytes;
+use crate::package::constants::KEEP_BEHAVIOR_XML;
+use crate::hkx_pack::xml_to_hkx_bytes;
 use super::paths::{behavior_path_for_list, is_fnis_animlist_layout, pack_name_from_list};
 use super::race_events::{fixed_events_for_race, race_path_from_list};
 use super::xml_graph::{build_behavior_xml, build_sequence_behavior_xml, SequenceAnim};
@@ -113,7 +114,7 @@ pub fn generate_behavior_to(list_path: &Path, out_hkx: &Path) -> Result<(), Beha
         let _ = fs::remove_file(&tmp_hkx);
         return Err(e.into());
     }
-    if std::env::var_os("SLSB_KEEP_BEHAVIOR_XML").is_some() {
+    if KEEP_BEHAVIOR_XML || std::env::var_os("SLSB_KEEP_BEHAVIOR_XML").is_some() {
         let _ = fs::write(out_hkx.with_extension("xml"), &xml);
     }
 

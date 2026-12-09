@@ -19,3 +19,8 @@ pub const SLAL_JSON_DIR: &str = "SLAnims/json";
 /// - `2`: plus Human positions that carry `strap_on` in the SLAL source.
 /// - `3`: plus every Human position.
 pub const FLEXIBILITY_LVL_FUTA: i32 = 2;
+
+/// Keep the intermediate behavior XML next to each generated `*_Behavior.hkx`
+/// (same stem, `.xml` extension). Handy for diffing against a reference.
+/// The `SLSB_KEEP_BEHAVIOR_XML` env var forces this on regardless.
+pub const KEEP_BEHAVIOR_XML: bool = false;
