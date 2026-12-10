@@ -7,7 +7,7 @@ use crate::ui_element::widgets;
 
 use super::editor_states::{StageEditorAction, StageEditorState};
 use super::header;
-use super::hkx_preview::index::HkxIndex;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use super::positions::{positions_section, slal_section};
 use super::stage_tag_card;
 use super::validation;

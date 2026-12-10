@@ -1,14 +1,19 @@
 //! Finds animation .hkx files by name.
 //!
 //! The project only stores an event's file *stem*, never where the file came
-//! from, so the preview needs a way back to the file: folders (an imported SLAL
-//! pack, an FNIS list folder, the folder of a file you browsed) are scanned in
-//! the background into a lowercase-stem -> path map.
+//! from, so anything that needs the file (the stage editor's position fields, the
+//! HKX preview, the CLI's export checks) needs a way back to it: folders (an imported
+//! SLAL pack, an FNIS list folder, the folder of a file you browsed) are scanned into a
+//! lowercase-stem -> path map.
+//!
+//! No GUI dependency: callers that want a repaint pass a closure to [`HkxIndex::add_dir`].
 
 #[cfg(test)]
-#[path = "../../../tests/unit/hkx_index.rs"]
+#[path = "../../tests/unit/hkx_index.rs"]
 mod tests;
 
+use crate::package::project::scene::stage::Stage;
+use crate::package::project::Package;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -103,17 +108,74 @@ impl HkxIndex {
         let this = self.clone();
         let dir = dir.to_path_buf();
         std::thread::spawn(move || {
-            let found = scan(&dir, recursive);
-            if !found.is_empty() {
-                if let Ok(mut g) = this.files.lock() {
-                    for (k, p) in found {
-                        g.entry(k).or_insert(p);
-                    }
-                }
-                this.version.fetch_add(1, Ordering::Relaxed);
-            }
+            this.add_dir_blocking(&dir, recursive);
             on_done();
         });
+    }
+
+    /// Same as [`add_dir`](Self::add_dir) but on the calling thread (for the CLI, which has
+    /// nothing to repaint). Returns how many `.hkx` files were found under `dir`. Stems
+    /// already known keep their existing path.
+    pub fn add_dir_blocking(&self, dir: &Path, recursive: bool) -> usize {
+        let found = scan(dir, recursive);
+        let n = found.len();
+        if n > 0 {
+            if let Ok(mut g) = self.files.lock() {
+                for (k, p) in found {
+                    g.entry(k).or_insert(p);
+                }
+            }
+            self.version.fetch_add(1, Ordering::Relaxed);
+        }
+        n
+    }
+}
+
+/// An event stem in a project that [`HkxIndex::lookup`] cannot resolve to a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedEvent {
+    pub scene: String,
+    pub stage: String,
+    /// Index of the position within its stage.
+    pub position: usize,
+    /// The stem exactly as stored (trimmed).
+    pub event: String,
+    /// Lowercase stem without `.hkx`, for grouping duplicates.
+    pub key: String,
+}
+
+/// Every non-empty position event in `package` that has no matching `.hkx` in `index`.
+pub fn find_unresolved_events(package: &Package, index: &HkxIndex) -> Vec<UnresolvedEvent> {
+    let mut out = Vec::new();
+    for scene in package.scenes.values() {
+        for stage in &scene.stages {
+            unresolved_in_stage(&scene.name, stage, index, &mut out);
+        }
+    }
+    out
+}
+
+fn unresolved_in_stage(
+    scene_name: &str,
+    stage: &Stage,
+    index: &HkxIndex,
+    out: &mut Vec<UnresolvedEvent>,
+) {
+    for (position, pos) in stage.positions.iter().enumerate() {
+        for ev in &pos.event {
+            let stem = ev.trim();
+            // Empty stems are "not chosen yet", not "missing".
+            if stem.is_empty() || index.lookup(stem).is_some() {
+                continue;
+            }
+            out.push(UnresolvedEvent {
+                scene: scene_name.to_string(),
+                stage: stage.name.clone(),
+                position,
+                event: stem.to_string(),
+                key: key(stem),
+            });
+        }
     }
 }
 

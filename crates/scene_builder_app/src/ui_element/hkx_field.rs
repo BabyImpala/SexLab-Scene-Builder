@@ -5,7 +5,7 @@
 
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::widgets;
-use crate::window_stage::hkx_preview::index::HkxIndex;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use egui::RichText;
 
 /// What happened on this frame's draw of the field, beyond the text edit itself.

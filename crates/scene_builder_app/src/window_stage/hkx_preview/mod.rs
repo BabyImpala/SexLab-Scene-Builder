@@ -7,10 +7,8 @@
 //! - [`decode`] — spline-compressed / interleaved animation decoding, `Clip`.
 //! - [`pose`] — `Skeleton`, `Xform` and the pose math.
 //! - [`sample`] — joint positions of a skeleton playing a clip at time t.
-//! - [`index`] — `HkxIndex`, finds animation files by event name.
 
 pub mod decode;
-pub mod index;
 pub mod load;
 pub mod pose;
 pub mod sample;

@@ -1,5 +1,5 @@
 use super::super::editor_states::{StageEditorAction, StageEditorState};
-use super::super::hkx_preview::index::HkxIndex;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::tag_card;

@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::window_stage::hkx_preview::{decode::clip::Clip, index::HkxIndex, pose::Skeleton};
+use crate::window_stage::hkx_preview::{decode::clip::Clip, pose::Skeleton};
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 
 use super::snapshot::StageSnapshot;
 use super::view::{camera::Camera, fit::Fit};

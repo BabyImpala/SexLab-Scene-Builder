@@ -1,10 +1,12 @@
 use clap::{Parser, Subcommand};
-use log::Log;
+use log::{info, warn, Log};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use scene_builder_core::behavior_gen;
 use scene_builder_core::behavior_gen::hkx_conv;
+use scene_builder_core::behavior_gen::hkx_index::{find_unresolved_events, HkxIndex};
 use scene_builder_core::package::project::Package;
 
 #[derive(Parser)]
@@ -36,6 +38,10 @@ enum Commands {
         /// Also write SLAnims/json SLAL registration (linear scenes only)
         #[arg(long)]
         slal: bool,
+        /// Folder (searched recursively) holding the animation .hkx files; may be repeated.
+        /// When given, events with no matching .hkx are reported as warnings.
+        #[arg(long = "hkx-root")]
+        hkx_roots: Vec<PathBuf>,
     },
     /// Export classic SLAL JSON from an SLSB project (refuses branching scenes)
     #[command(name = "export-slal")]
@@ -44,6 +50,10 @@ enum Commands {
         in_path: PathBuf,
         #[arg(short = 'o', long = "out")]
         out_dir: PathBuf,
+        /// Folder (searched recursively) holding the animation .hkx files; may be repeated.
+        /// When given, events with no matching .hkx are reported as warnings.
+        #[arg(long = "hkx-root")]
+        hkx_roots: Vec<PathBuf>,
     },
     /// Generate FNIS_*_Behavior.hkx from FNIS AnimLists under a folder
     #[command(name = "generate-behaviors")]
@@ -97,11 +107,56 @@ fn convert(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
     project.write(out_path)
 }
 
-fn build(in_path: PathBuf, out_dir: PathBuf, with_slal: bool) -> Result<(), String> {
+/// Index `hkx_roots` and warn about every position event that has no `.hkx` under them.
+/// Warnings only: a missing file never fails the export. Does nothing without roots, since
+/// then there is nothing to check against.
+fn warn_unresolved_hkx(project: &Package, hkx_roots: &[PathBuf]) -> Result<(), String> {
+    if hkx_roots.is_empty() {
+        return Ok(());
+    }
+    let index = HkxIndex::new();
+    for root in hkx_roots {
+        if !root.is_dir() {
+            return Err(format!("--hkx-root {} is not a directory", root.display()));
+        }
+        let n = index.add_dir_blocking(root, true);
+        info!("Indexed {n} .hkx file(s) under {}", root.display());
+    }
+
+    // One line per distinct stem, not per use.
+    let mut missing: BTreeMap<String, (String, usize, String)> = BTreeMap::new();
+    for u in find_unresolved_events(project, &index) {
+        let place = format!("{} / {} / position {}", u.scene, u.stage, u.position + 1);
+        missing
+            .entry(u.key)
+            .and_modify(|(_, count, _)| *count += 1)
+            .or_insert((u.event, 1, place));
+    }
+    if missing.is_empty() {
+        info!("All position events resolve to an .hkx file");
+        return Ok(());
+    }
+    warn!(
+        "Warning: {} event(s) have no matching .hkx under the --hkx-root folder(s):",
+        missing.len()
+    );
+    for (event, count, first_at) in missing.values() {
+        warn!("  {event}  ({count}x, first: {first_at})");
+    }
+    Ok(())
+}
+
+fn build(
+    in_path: PathBuf,
+    out_dir: PathBuf,
+    with_slal: bool,
+    hkx_roots: &[PathBuf],
+) -> Result<(), String> {
     validate_io(&in_path, &out_dir, "input project file")?;
 
     let file = std::fs::File::open(&in_path).map_err(|e| e.to_string())?;
     let project = Package::from_file(file)?;
+    warn_unresolved_hkx(&project, hkx_roots)?;
     project.build(out_dir.clone()).map_err(|e| e.to_string())?;
     if with_slal {
         project.write_slal_pack(&out_dir.join("SLAL"))?;
@@ -109,11 +164,12 @@ fn build(in_path: PathBuf, out_dir: PathBuf, with_slal: bool) -> Result<(), Stri
     Ok(())
 }
 
-fn export_slal(in_path: PathBuf, out_dir: PathBuf) -> Result<(), String> {
+fn export_slal(in_path: PathBuf, out_dir: PathBuf, hkx_roots: &[PathBuf]) -> Result<(), String> {
     validate_io(&in_path, &out_dir, "input project file")?;
 
     let file = std::fs::File::open(&in_path).map_err(|e| e.to_string())?;
     let project = Package::from_file(file)?;
+    warn_unresolved_hkx(&project, hkx_roots)?;
     project.write_slal_pack(&out_dir)
 }
 
@@ -181,8 +237,13 @@ fn main() -> ExitCode {
             in_path,
             out_dir,
             slal,
-        } => build(in_path, out_dir, slal),
-        Commands::ExportSLAL { in_path, out_dir } => export_slal(in_path, out_dir),
+            hkx_roots,
+        } => build(in_path, out_dir, slal, &hkx_roots),
+        Commands::ExportSLAL {
+            in_path,
+            out_dir,
+            hkx_roots,
+        } => export_slal(in_path, out_dir, &hkx_roots),
         Commands::GenerateBehaviors { in_path } => generate_behaviors(in_path),
         Commands::HkxToXml { in_path, out_path } => hkx_to_xml(in_path, out_path),
         Commands::XmlToHkx { in_path, out_path } => xml_to_hkx(in_path, out_path),

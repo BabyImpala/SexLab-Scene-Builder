@@ -18,7 +18,7 @@ use crate::app_prefs::user_config::Prefs;
 use crate::ui_base::sizing;
 use crate::window_graph::graph_structs::GraphView;
 use crate::window_stage::editor_states::StageEditorState;
-use crate::window_stage::hkx_preview::index::HkxIndex;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use crate::window_stage::preview::snapshot::StageSnapshot;
 use crate::window_stage::preview::state::HkxPreview;
 use crate::window_stage::viewport::StageEditorBridge;

@@ -1,5 +1,5 @@
 use super::super::editor_states::StageEditorAction;
-use super::super::hkx_preview::index::HkxIndex;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use crate::app_prefs::constants;
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::chip_widgets;

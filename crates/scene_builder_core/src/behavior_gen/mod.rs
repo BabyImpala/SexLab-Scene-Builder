@@ -4,6 +4,7 @@ mod animlist;
 mod error;
 mod generate;
 pub mod hkx_conv;
+pub mod hkx_index;
 mod paths;
 mod race_events;
 mod xml_graph;
