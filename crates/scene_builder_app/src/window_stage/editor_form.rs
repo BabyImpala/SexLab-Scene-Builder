@@ -106,7 +106,7 @@ pub(crate) fn editor_form(
                     ui.push_id(state.draft.id.0.clone(), |ui| {
                         widgets::draw_section_card(
                             ui,
-                            "SLAL Compatibility",
+                            "SLAL Specific",
                             pos_accent,
                             egui::Color32::TRANSPARENT,
                             dark,

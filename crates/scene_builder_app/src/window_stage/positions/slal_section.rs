@@ -34,36 +34,55 @@ const POSITIONS_INFO: &str = "Variables that only SLAL understands, set per posi
 position with the tabs, same as in the Positions card above.";
 
 /// Two aligned rows of two columns:
-///   row 1: Add Cum | SOS Angle slider
-///   row 2: Open Mouth / Strap-on / Silent toggles
+///   row 1: Event Name | SOS Angle slider
+///   row 2: Add Cum | Open Mouth / Strap-on / Silent toggles
 fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
     widgets::assert_fill_width(ui);
     ui.spacing_mut().item_spacing.y = sizing::FORM_ROW_GAP;
 
-    // Event Name (label inline with the field)
-    ui.horizontal(|ui| {
-        label_cell(
-            ui,
-            "Event Name",
-            "Only used for SLAL export/import. If every position in \
-             the scene has a unique Event Name, SLAL export uses these as the stage ids \
-             instead of the .hkx filename; leave it blank otherwise. Not read by the native \
-             SLSB/FNIS writer or the behavior generator.",
-        );
-        widgets::styled_input(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut pos.event_name)
-                    .hint_text(widgets::hint_text(ui, "e.g. MyPack_Vaginal_A1"))
-                    .margin(egui::Margin::symmetric(
-                        sizing::TEXT_EDIT_MARGIN_X,
-                        sizing::TEXT_EDIT_MARGIN_Y,
-                    ))
-                    .desired_width(ui.available_width()),
+    // ---------------------------------- Row 1 ----------------------------------
+    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
+        // Event Name
+        cols[0].horizontal(|ui| {
+            label_cell(
+                ui,
+                "Event Name",
+                "Only used for SLAL export/import. If every position in \
+                 the scene has a unique Event Name, SLAL export uses these as the stage ids \
+                 instead of the .hkx filename; leave it blank otherwise. Not read by the native \
+                 SLSB/FNIS writer or the behavior generator.",
             );
+            widgets::styled_input(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut pos.event_name)
+                        .hint_text(widgets::hint_text(ui, "e.g. MyPack_Vaginal_A1"))
+                        .margin(egui::Margin::symmetric(
+                            sizing::TEXT_EDIT_MARGIN_X,
+                            sizing::TEXT_EDIT_MARGIN_Y,
+                        ))
+                        .desired_width(ui.available_width()),
+                );
+            });
+        });
+        // SOS Angle (same slider style as the offsets)
+        cols[1].horizontal(|ui| {
+            label_cell(
+                ui,
+                "SOS Angle",
+                "Schlong (SOS) angle for this position, from -9 to 9.",
+            );
+            // Value is a single digit (-9..9): reserve a narrow number box; the rail fills the rest.
+            let reserve = sizing::SOS_VALUE_BOX_W + ui.spacing().item_spacing.x;
+            ui.spacing_mut().slider_width =
+                (ui.available_width() - reserve).max(sizing::FURN_OFFSET_SLIDER_MIN_W);
+            let mut schlong: i32 = pos.schlong as i32;
+            if widgets::line_slider(ui, egui::Slider::new(&mut schlong, -9..=9)).changed() {
+                pos.schlong = schlong.clamp(-9, 9) as i8;
+            }
         });
     });
 
-    // ---------------------------------- Row 1 ----------------------------------
+    // ---------------------------------- Row 2 ----------------------------------
     widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
         // Add Cum
         cols[0].horizontal(|ui| {
@@ -98,27 +117,8 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
                     }
                 });
         });
-        // SOS Angle (same slider style as the offsets)
-        cols[1].horizontal(|ui| {
-            label_cell(
-                ui,
-                "SOS Angle",
-                "Schlong (SOS) angle for this position, from -9 to 9.",
-            );
-            // Value is a single digit (-9..9): reserve a narrow number box; the rail fills the rest.
-            let reserve = sizing::SOS_VALUE_BOX_W + ui.spacing().item_spacing.x;
-            ui.spacing_mut().slider_width =
-                (ui.available_width() - reserve).max(sizing::FURN_OFFSET_SLIDER_MIN_W);
-            let mut schlong: i32 = pos.schlong as i32;
-            if widgets::line_slider(ui, egui::Slider::new(&mut schlong, -9..=9)).changed() {
-                pos.schlong = schlong.clamp(-9, 9) as i8;
-            }
-        });
-    });
-
-    // ---------------------------------- Row 2 ----------------------------------
-    widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
-        cols[0].horizontal_wrapped(|ui| {
+        // Open Mouth / Strap-on / Silent
+        cols[1].horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing =
                 egui::vec2(sizing::FURN_FLAGS_ITEM_SPACING.0, sizing::FORM_ROW_GAP);
             if chip_widgets::circle_chip(ui, pos.open_mouth, "Open Mouth", true).clicked() {

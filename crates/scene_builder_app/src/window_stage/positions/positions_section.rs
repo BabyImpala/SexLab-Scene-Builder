@@ -17,14 +17,14 @@ pub(crate) fn render_positions_section(
                 .position_tag_states
                 .push(tag_card::TagCardState::default());
         }
-        let sequenced = &mut state.sequenced[tab];
         let pos = &mut state.draft.positions[tab];
+        let info = &state.positions_info[tab];
         let mut custom_changed = false;
         let pick_request = super::position_form::render_position_form(
             ui,
             pos,
+            info,
             tab,
-            sequenced,
             custom_pos_tags,
             &mut state.position_tag_states[tab],
             &mut custom_changed,

@@ -67,7 +67,7 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn open_stage_editor(&mut self, scene_id: &NanoID, stage_id: &NanoID) {
+    pub(crate) fn open_stage_editor(&mut self, ctx: &Context, scene_id: &NanoID, stage_id: &NanoID) {
         let Some(editor) = self.build_stage_editor(scene_id, stage_id) else {
             return;
         };
@@ -80,9 +80,13 @@ impl SceneBuilderApp {
             custom_tags: self.prefs.custom_tags.clone(),
             custom_position_tags: self.prefs.custom_position_tags.clone(),
             pending_action: None,
-            preview_open: false,
-            sized_for_preview: false,
+            preview_open: self.prefs.hkx_preview_open,
+            sized_for_preview: self.prefs.hkx_preview_open,
         })));
+        // Remembered from a previous session: bring the preview panel back up already expanded.
+        if self.prefs.hkx_preview_open {
+            self.open_hkx_preview(ctx, 0, 0);
+        }
     }
 
     /// Register child viewport's render callback (called every frame from main viewport).
@@ -116,7 +120,8 @@ impl SceneBuilderApp {
             .clone();
         let snapshot = self.stage_snapshot.clone();
         let preview = self.hkx_preview_shared();
-        let size = sizing::stage_editor_window_size(false);
+        let preview_open_now = bridge.lock().unwrap().preview_open;
+        let size = sizing::stage_editor_window_size(preview_open_now);
         ctx.show_viewport_deferred(
             vp_id,
             ViewportBuilder::default()
@@ -195,6 +200,11 @@ impl SceneBuilderApp {
         if b.editor.custom_pos_tags_changed {
             b.editor.custom_pos_tags_changed = false;
             self.prefs.custom_position_tags = b.custom_position_tags.clone();
+            self.prefs.save();
+        }
+        // Remember the preview panel's collapsed/expanded state for next time, regardless of action.
+        if b.preview_open != self.prefs.hkx_preview_open {
+            self.prefs.hkx_preview_open = b.preview_open;
             self.prefs.save();
         }
         let Some(action) = b.pending_action.take() else {

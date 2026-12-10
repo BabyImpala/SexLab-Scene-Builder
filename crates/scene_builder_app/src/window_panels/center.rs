@@ -200,7 +200,7 @@ impl SceneBuilderApp {
             }
         }
         if let Some(stage_id) = open_editor {
-            self.open_stage_editor(&scene_id, &stage_id);
+            self.open_stage_editor(ui.ctx(), &scene_id, &stage_id);
         }
     }
 }

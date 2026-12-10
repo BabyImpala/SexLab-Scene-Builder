@@ -31,7 +31,6 @@ pub struct StageEditorState {
     pub positions_info: Vec<PositionInfo>,
     pub active_tab: usize,
     pub error: Option<String>,
-    pub sequenced: Vec<bool>, // Per position: true = Sequenced Stage (several .hkx events chained, SLSB only), false = one event.
     pub tag_state: TagCardState,
     pub scene_tags: Vec<String>, // Snapshot of scene's tags, taken when the editor is opened.
     pub custom_tags_changed: bool,
@@ -91,8 +90,6 @@ impl StageEditorState {
         }
         draft.positions.truncate(n);
 
-        let sequenced: Vec<bool> = draft.positions.iter().map(|p| p.event.len() > 1).collect();
-
         // Only a real auto name is worth falling back to; a name that was just the nav text isn't.
         let initial_name = if draft.extra.nav_text.trim().is_empty() {
             draft.name.clone()
@@ -105,7 +102,6 @@ impl StageEditorState {
             positions_info: infos,
             active_tab: 0,
             error: None,
-            sequenced,
             tag_state: TagCardState::default(),
             scene_tags,
             custom_tags_changed: false,
@@ -133,12 +129,8 @@ impl StageEditorState {
         while self.positions_info.len() < n {
             self.positions_info.push(PositionInfo::default());
         }
-        while self.sequenced.len() < n {
-            self.sequenced.push(false);
-        }
         self.draft.positions.truncate(n);
         self.positions_info.truncate(n);
-        self.sequenced.truncate(n);
         if self.active_tab >= n {
             self.active_tab = n.saturating_sub(1);
         }

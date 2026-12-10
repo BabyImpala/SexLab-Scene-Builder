@@ -1,17 +1,18 @@
 use super::super::editor_states::StageEditorAction;
 use crate::app_prefs::constants;
-use crate::ui_base::sizing;
+use crate::ui_base::{colors, sizing};
 use crate::ui_element::chip_widgets;
 use crate::ui_element::tag_card;
 use crate::ui_element::widgets;
 use egui::RichText;
 use scene_builder_core::package::project::scene::position::Position;
+use scene_builder_core::package::project::scene::position_info::PositionInfo;
 
 pub(crate) fn render_position_form(
     ui: &mut egui::Ui,
     pos: &mut Position,
+    info: &PositionInfo,
     tab: usize,
-    sequenced: &mut bool,
     custom_pos_tags: &mut Vec<String>,
     tag_state: &mut tag_card::TagCardState,
     custom_changed: &mut bool,
@@ -42,6 +43,9 @@ pub(crate) fn render_position_form(
                 ui.set_width(left_w);
                 ui.set_max_width(left_w);
 
+                position_info_card(ui, info);
+                ui.add_space(sizing::FORM_ROW_GAP);
+
                 // HKX filename(s)
                 ensure_event0(pos);
                 ui.horizontal(|ui| {
@@ -67,38 +71,46 @@ pub(crate) fn render_position_form(
                     });
                 });
 
-                if *sequenced {
-                    let mut remove_at: Option<usize> = None;
-                    for i in 1..pos.event.len() {
-                        ui.horizontal(|ui| {
-                            ui.label("+");
-                            let mut shown = if pos.event[i].is_empty() {
-                                String::new()
-                            } else {
-                                format!("{}.hkx", pos.event[i])
-                            };
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("\u{2715}").clicked() {
-                                    remove_at = Some(i);
-                                }
-                                if ui.button("Choose\u{2026}").clicked() {
-                                    pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
-                                }
-                                ui.add_enabled(
-                                    false,
-                                    egui::TextEdit::singleline(&mut shown)
-                                        .hint_text(widgets::hint_text(ui, "(no file chosen)"))
-                                        .desired_width(ui.available_width()),
-                                );
-                            });
+                let mut remove_at: Option<usize> = None;
+                for i in 1..pos.event.len() {
+                    ui.horizontal(|ui| {
+                        ui.label("+");
+                        let mut shown = if pos.event[i].is_empty() {
+                            String::new()
+                        } else {
+                            format!("{}.hkx", pos.event[i])
+                        };
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("\u{2715}").clicked() {
+                                remove_at = Some(i);
+                            }
+                            if ui.button("Choose\u{2026}").clicked() {
+                                pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
+                            }
+                            ui.add_enabled(
+                                false,
+                                egui::TextEdit::singleline(&mut shown)
+                                    .hint_text(widgets::hint_text(ui, "(no file chosen)"))
+                                    .desired_width(ui.available_width()),
+                            );
                         });
-                    }
-                    if let Some(i) = remove_at {
-                        pos.event.remove(i);
-                    }
-                    if ui.button("Add event").clicked() {
-                        pos.event.push(String::new());
-                    }
+                    });
+                }
+                if let Some(i) = remove_at {
+                    pos.event.remove(i);
+                }
+                if ui
+                    .button("Add event")
+                    .on_hover_text(
+                        "Chain several .hkx files in this stage for this position. \
+                        Only the first event is called by SLP+; the rest follow it automatically \
+                        through Havok, so the stage plays them back to back as one animation.\n\n\
+                        SLSB only: every file gets its own line in the FNIS list. SLAL export \
+                        keeps just the first file, since SLAL has no per-stage chaining.",
+                    )
+                    .clicked()
+                {
+                    pos.event.push(String::new());
                 }
 
                 // Anim Object (label inline with the field)
@@ -119,28 +131,6 @@ pub(crate) fn render_position_form(
                     if chip_widgets::circle_chip(ui, pos.climax, "Climax", true).clicked() {
                         pos.climax = !pos.climax;
                     }
-
-                    // Sequenced Stage: lets this position chain several .hkx files (SLSB only).
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let resp = chip_widgets::circle_chip(ui, *sequenced, "Sequenced Stage", true)
-                            .on_hover_text(
-                                "Chain several .hkx files in this stage for this position. \
-                                Only the first event is called by SLP+; the rest follow it automatically \
-                                through Havok, so the stage plays them back to back as one animation.\n\n\
-                                SLSB only: every file gets its own line in the FNIS list. SLAL export \
-                                keeps just the first file, since SLAL has no per-stage chaining.",
-                            );
-                        if resp.clicked() {
-                            if *sequenced {
-                                *sequenced = false;
-                                if let Some(first) = pos.event.first().cloned() {
-                                    pos.event = vec![first];
-                                }
-                            } else {
-                                *sequenced = true;
-                            }
-                        }
-                    });
                 });
 
                 card_gap(ui);
@@ -251,6 +241,41 @@ Custom: choose exactly which pieces to strip with Helmet / Gloves / Boots \
 \n\
 Only one of Default / Everything / Nothing / Custom applies at a time; picking one \
 clears the others and the Helmet / Gloves / Boots toggles.";
+
+/// Muted one-line summary of this position's race and gender, read-only here (edited in the
+/// Positions panel). Sits above the HKX filename so it's the first thing seen for the tab.
+fn position_info_card(ui: &mut egui::Ui, info: &PositionInfo) {
+    let muted = colors::text_muted(ui.visuals().dark_mode);
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(sizing::SECTION_CARD_RADIUS)
+        .inner_margin(egui::Margin::symmetric(
+            sizing::SECTION_CARD_MARGIN,
+            sizing::SECTION_CARD_MARGIN / 2,
+        ))
+        .show(ui, |ui| {
+            widgets::assert_fill_width(ui);
+            ui.label(RichText::new(format!("{} \u{2022} {}", info.race, sex_label(&info.sex))).color(muted));
+        });
+}
+
+/// `Male`, `Female`, `Futa`, or a `/`-joined combination of whichever are enabled.
+fn sex_label(sex: &scene_builder_core::definitions::Sex) -> String {
+    let mut parts = Vec::new();
+    if sex.male {
+        parts.push("Male");
+    }
+    if sex.female {
+        parts.push("Female");
+    }
+    if sex.futa {
+        parts.push("Futa");
+    }
+    if parts.is_empty() {
+        return "None".to_string();
+    }
+    parts.join(" / ")
+}
 
 /// Bold heading label, same size as the other inside-card headings (e.g. Stage Tags).
 fn heading(ui: &mut egui::Ui, text: &str) {
