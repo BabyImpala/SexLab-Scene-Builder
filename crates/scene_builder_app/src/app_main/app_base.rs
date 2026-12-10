@@ -90,8 +90,6 @@ pub struct SceneBuilderApp {
     pub(crate) hkx_preview: Option<HkxPreview>,
     /// Where animation .hkx files can be found by name (feeds the preview).
     pub(crate) hkx_index: HkxIndex,
-    /// Saved folders are only scanned once the preview is first opened.
-    pub(crate) hkx_roots_scanned: bool,
     /// What the stage editor currently contains, for the preview to follow.
     pub(crate) stage_snapshot: Arc<Mutex<StageSnapshot>>,
     pub(crate) job: JobUi,
@@ -156,7 +154,6 @@ impl SceneBuilderApp {
             stage_editor_close_signal: None,
             hkx_preview: None,
             hkx_index: HkxIndex::new(),
-            hkx_roots_scanned: false,
             stage_snapshot: Arc::new(Mutex::new(StageSnapshot::default())),
             job: JobUi::default(),
             job_rx,

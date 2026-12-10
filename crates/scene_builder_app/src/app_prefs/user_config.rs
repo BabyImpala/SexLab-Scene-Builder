@@ -28,8 +28,6 @@ pub struct Prefs {
     pub show_console: bool,
     /// Human `skeleton.hkx` used by the HKX animation preview (None = auto-detect / ask).
     pub skeleton_hkx: Option<String>,
-    /// Folders searched for animation .hkx files by the preview (imported packs, added folders).
-    pub hkx_roots: Vec<String>,
     /// Whether the HKX preview panel of the stage editor is expanded (collapsed by default).
     pub hkx_preview_open: bool,
 }
@@ -55,7 +53,6 @@ impl Default for Prefs {
             hide_export_merge_warn: false,
             show_console: false,
             skeleton_hkx: None,
-            hkx_roots: Vec::new(),
             hkx_preview_open: false,
         }
     }

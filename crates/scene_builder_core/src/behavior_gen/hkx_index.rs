@@ -1,12 +1,9 @@
 //! Finds animation .hkx files by name.
 //!
 //! The project only stores an event's file *stem*, never where the file came
-//! from, so anything that needs the file (the stage editor's position fields, the
-//! HKX preview, the CLI's export checks) needs a way back to it: folders (an imported
-//! SLAL pack, an FNIS list folder, the folder of a file you browsed) are scanned into a
-//! lowercase-stem -> path map.
-//!
-//! No GUI dependency: callers that want a repaint pass a closure to [`HkxIndex::add_dir`].
+//! from, so anything that needs the file requires a way back to it: folders
+//! (an imported SLAL pack, a FNIS list folder, the folder of a file you
+//! browsed) are scanned into a lowercase-stem -> path map.
 
 #[cfg(test)]
 #[path = "../../tests/unit/hkx_index.rs"]
@@ -21,6 +18,11 @@ use std::sync::{Arc, Mutex};
 
 const MAX_DEPTH: usize = 10;
 const MAX_FILES: usize = 200_000;
+
+/// behavior files are not animations; they are excluded from the index.
+fn is_behavior_stem(stem: &str) -> bool {
+    stem.to_ascii_lowercase().ends_with("_behavior")
+}
 
 /// Cheap to clone; all clones share one index.
 #[derive(Clone, Default)]
@@ -96,6 +98,9 @@ impl HkxIndex {
     /// Use exactly this file for its own stem.
     pub fn add_file(&self, path: &Path) {
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            if is_behavior_stem(stem) {
+                return;
+            }
             if let Ok(mut g) = self.files.lock() {
                 g.insert(key(stem), path.to_path_buf());
             }
@@ -114,9 +119,8 @@ impl HkxIndex {
         });
     }
 
-    /// Same as [`add_dir`](Self::add_dir) but on the calling thread (for the CLI, which has
-    /// nothing to repaint). Returns how many `.hkx` files were found under `dir`. Stems
-    /// already known keep their existing path.
+    /// Same as [`add_dir`](Self::add_dir) but on the calling thread (for the CLI).
+    /// Returns how many `.hkx` files were found under `dir`.
     pub fn add_dir_blocking(&self, dir: &Path, recursive: bool) -> usize {
         let found = scan(dir, recursive);
         let n = found.len();
@@ -199,7 +203,9 @@ fn scan(root: &Path, recursive: bool) -> Vec<(String, PathBuf)> {
                 .map_or(false, |e| e.eq_ignore_ascii_case("hkx"))
             {
                 if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    out.push((key(stem), path.clone()));
+                    if !is_behavior_stem(stem) {
+                        out.push((key(stem), path.clone()));
+                    }
                 }
                 if out.len() >= MAX_FILES {
                     return out;

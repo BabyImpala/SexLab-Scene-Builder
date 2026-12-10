@@ -18,7 +18,6 @@ impl SceneBuilderApp {
         let Some(viewport) = self.stage_editor_viewport_id else {
             return;
         };
-        self.ensure_hkx_roots_scanned(ctx, viewport);
         {
             let mut snap = self.stage_snapshot.lock().unwrap();
             if let Some(bridge) = &self.stage_editor_bridge {

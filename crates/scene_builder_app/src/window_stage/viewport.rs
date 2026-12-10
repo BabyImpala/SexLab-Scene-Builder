@@ -79,7 +79,6 @@ impl SceneBuilderApp {
         self.stage_editor = Some(editor.clone());
         let vp_id = ViewportId::from_hash_of(("stage_editor", stage_id.0.as_str()));
         self.stage_editor_viewport_id = Some(vp_id);
-        self.ensure_hkx_roots_scanned(ctx, vp_id);
         self.stage_editor_close_signal = Some(Arc::new(AtomicBool::new(false)));
         self.stage_editor_bridge = Some(Arc::new(Mutex::new(StageEditorBridge {
             editor,
