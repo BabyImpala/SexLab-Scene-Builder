@@ -144,6 +144,8 @@ pub const CHIP_CIRCLE_DOT_FRACTION: f32 = 0.55; // Fraction of circle radius for
 pub const INFO_TIP_MIN_W: f32 = 36.0; // Info-tip button minimum width.
 pub const INFO_TIP_MIN_H: f32 = 18.0; // Info-tip button minimum height.
 
+pub const SLAL_SWITCHER_HEIGHT: f32 = 32.0; // Row height of the SLAL pack switcher dropdown.
+
 // ─── Tag Chips & Flyouts ─────────────────────────────────────────
 pub const TAG_CHIP_FONT_SIZE: f32 = 12.0; // Font size for applied and picker tag chips.
 pub const TAG_CHIP_MIN_W: f32 = 48.0; // Minimum width an applied/picker chip is clamped to when wrapping.

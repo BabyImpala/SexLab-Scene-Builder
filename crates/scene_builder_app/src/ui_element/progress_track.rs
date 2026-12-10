@@ -1,4 +1,5 @@
 use scene_builder_core::Progress;
+use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
 #[derive(Debug, Clone)]
@@ -16,6 +17,8 @@ pub enum JobEvent {
         package: scene_builder_core::package::project::Package,
         message: String,
         dirty: bool,
+        slal_candidates: Vec<(PathBuf, String)>,
+        slal_candidate_idx: usize,
     },
 }
 

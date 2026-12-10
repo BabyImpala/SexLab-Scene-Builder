@@ -17,15 +17,15 @@ impl SceneBuilderApp {
         });
     }
 
-    pub(crate) fn spawn_slal_dialog(&self) {
+    /// Single entry point for SLAL import: the user picks a folder, and the folder is scanned
+    /// for SLAL JSONs. A folder holding just one JSON behaves like a plain file import; a
+    /// folder with several is handled via the sidebar candidate dropdown.
+    pub(crate) fn spawn_slal_import_dialog(&self) {
         let tx = self.dialog_tx.clone();
         thread::spawn(move || {
-            let path = FileDialog::new()
-                .set_title("Import SLAL JSON")
-                .add_filter("SLAL JSON", &["json"])
-                .pick_file();
+            let path = FileDialog::new().set_title("Import SLAL").pick_folder();
             let _ = match path {
-                Some(p) => tx.send(DialogResult::OpenSLAL(p)),
+                Some(p) => tx.send(DialogResult::OpenSLALPath(p)),
                 None => tx.send(DialogResult::Cancelled),
             };
         });

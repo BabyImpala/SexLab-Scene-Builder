@@ -248,6 +248,31 @@ fn classify_enrich_file(
     }
 }
 
+/// Read a SLAL JSON's own `"name"` field, for display purposes.
+/// `None` if the file can't be read/parsed or `name` is missing/blank.
+pub fn slal_pack_display_name(path: &Path) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let v: serde_json::Value = serde_json::from_reader(BufReader::new(file)).ok()?;
+    let name = v.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// Recursively collect every valid SLAL JSON (one with a non-empty `animations` array) found
+/// anywhere under `dir`, for folder imports that may contain more than one pack. Sorted for
+/// stable display order.
+pub fn find_all_slal_jsons(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut found = Vec::new();
+    collect_json_with_animations(dir, &mut found, 0)?;
+    found.sort();
+    if found.is_empty() {
+        return Err(format!(
+            "No SLAL JSON with an animations array found under {}",
+            dir.display()
+        ));
+    }
+    Ok(found)
+}
+
 /// Recursive implementation of collect_slal_enrich_files.
 fn collect_slal_enrich_files_rec(
     dir: &Path,

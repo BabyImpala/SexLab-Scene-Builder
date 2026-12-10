@@ -29,7 +29,7 @@ use scene_builder_core::package::ExportKind;
 
 pub(crate) enum DialogResult {
     Open(PathBuf),
-    OpenSLAL(PathBuf),
+    OpenSLALPath(PathBuf),
     OpenOffset(PathBuf),
     SaveAs(PathBuf),
     ExportDir {
@@ -117,6 +117,11 @@ pub struct SceneBuilderApp {
     pub(crate) race_keys: Vec<String>,
     pub(crate) toasts: Toasts,
     pub(crate) status_bar_dismissed: bool,
+    /// Other SLAL packs found alongside the one currently loaded, from a folder import that
+    /// detected more than one (path, display name). Empty outside that case.
+    pub(crate) slal_candidates: Vec<(PathBuf, String)>,
+    /// Index into `slal_candidates` of the currently loaded pack.
+    pub(crate) slal_candidate_idx: usize,
 }
 
 impl SceneBuilderApp {
@@ -176,6 +181,8 @@ impl SceneBuilderApp {
             race_keys: racekeys::get_race_keys_sorted(),
             toasts: Toasts::default(),
             status_bar_dismissed: false,
+            slal_candidates: Vec::new(),
+            slal_candidate_idx: 0,
         }
     }
 
@@ -248,9 +255,11 @@ impl SceneBuilderApp {
                 self.selected_scene = None;
                 self.selected_stage = None;
                 self.status = "New project".into();
+                self.slal_candidates.clear();
+                self.slal_candidate_idx = 0;
             }
             PendingAction::Open => self.spawn_open_dialog(),
-            PendingAction::ImportSLAL => self.spawn_slal_dialog(),
+            PendingAction::ImportSLAL => self.spawn_slal_import_dialog(),
             PendingAction::Quit => {}
         }
     }

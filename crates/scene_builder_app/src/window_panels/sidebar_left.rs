@@ -1,4 +1,5 @@
 use crate::app_main::app_base::SceneBuilderApp;
+use crate::app_prefs::constants;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::icons;
@@ -45,6 +46,11 @@ impl SceneBuilderApp {
 
         let full = ui.available_width();
         let muted = colors::text_muted(ui.visuals().dark_mode);
+
+        if self.slal_candidates.len() > 1 {
+            self.slal_candidate_dropdown(ui, full);
+        }
+
         for (value, hint) in [
             (&mut self.package.pack_name, "Package Name"),
             (&mut self.package.anim_dir_name, "AnimDir Name"),
@@ -127,5 +133,61 @@ impl SceneBuilderApp {
         if let Some(id) = to_delete {
             self.confirm_delete_scene = Some(id);
         }
+    }
+
+    /// Dropdown to switch between SLAL packs found in the same folder import. Disabled while
+    /// there are unsaved changes (save first), same pattern as the stage editor's stage switcher.
+    fn slal_candidate_dropdown(&mut self, ui: &mut egui::Ui, width: f32) {
+        const DIRTY_TIP: &str = "Save your changes before switching packs";
+        let shown = self
+            .slal_candidates
+            .get(self.slal_candidate_idx)
+            .map(|(_, name)| name.clone())
+            .unwrap_or_default();
+        let dirty = self.dirty;
+        let dark = ui.visuals().dark_mode;
+        let mut picked = None;
+        ui.add_enabled_ui(!dirty, |ui| {
+            // Give the switcher its own fill and a darker outline so it reads as a dropdown
+            // rather than another plain text field, in both light and dark mode.
+            ui.scope(|ui| {
+                let p = colors::palette(dark);
+                let fill = egui::Color32::from_rgba_unmultiplied(
+                    p.accent.r(),
+                    p.accent.g(),
+                    p.accent.b(),
+                    constants::SLAL_SWITCHER_FILL_ALPHA,
+                );
+                let v = ui.visuals_mut();
+                v.widgets.inactive.bg_fill = fill;
+                v.widgets.inactive.weak_bg_fill = fill;
+                v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, p.border_strong);
+                ui.spacing_mut().interact_size.y = sizing::SLAL_SWITCHER_HEIGHT;
+
+                let shown_text =
+                    egui::RichText::new(shown).size(sizing::TEXT_SIZE_HEADING - 2.0);
+                let combo = egui::ComboBox::from_id_salt("slal_candidate_switcher")
+                    .selected_text(shown_text)
+                    .width(width)
+                    .show_ui(ui, |ui| {
+                        for (i, (_, name)) in self.slal_candidates.iter().enumerate() {
+                            if ui
+                                .selectable_label(self.slal_candidate_idx == i, name)
+                                .clicked()
+                                && self.slal_candidate_idx != i
+                            {
+                                picked = Some(i);
+                            }
+                        }
+                    });
+                if dirty {
+                    combo.response.on_disabled_hover_text(DIRTY_TIP);
+                }
+            });
+        });
+        if let Some(idx) = picked {
+            self.switch_slal_candidate(idx);
+        }
+        ui.add_space(ui.spacing().item_spacing.y);
     }
 }

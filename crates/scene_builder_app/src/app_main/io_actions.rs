@@ -91,16 +91,104 @@ impl SceneBuilderApp {
         });
     }
 
-    pub(crate) fn start_slal_pack_import(&mut self, path: PathBuf) {
+    /// Import a SLAL pack from a picked folder (or a direct file path, if ever given one).
+    ///
+    /// A folder is scanned for SLAL JSONs; the first is imported and the rest (if any) are kept
+    /// as `slal_candidates` for the sidebar dropdown. A single JSON found this way, or a direct
+    /// file path, is wrapped into a single-item candidate list (no dropdown).
+    pub(crate) fn start_slal_import(&mut self, path: PathBuf) {
+        let is_dir = path.is_dir();
+
         // The pack's animation files are what the HKX preview needs to find.
-        let hkx_root = if path.is_file() {
-            package::slal::discovery::resolve_pack_root(&path)
-        } else {
+        let hkx_root = if is_dir {
             Some(path.clone())
+        } else {
+            package::slal::discovery::resolve_pack_root(&path)
         };
         if let Some(root) = hkx_root {
             self.add_hkx_root(root);
         }
+
+        let tx = self.job_tx.clone();
+        self.job = JobUi {
+            active: true,
+            title: "Import SLAL".into(),
+            message: if is_dir {
+                "Scanning folder…".into()
+            } else {
+                "Reading SLAL JSON…".into()
+            },
+            fraction: constants::PROGRESS_IMPORT_INITIAL,
+        };
+        thread::spawn(move || {
+            let progress = ChannelProgress::new(tx.clone());
+            progress.set_title("Import SLAL");
+
+            let candidates: Vec<(PathBuf, String)> = if is_dir {
+                progress.set_message("Scanning folder…");
+                let paths = match package::slal::discovery::find_all_slal_jsons(&path) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = tx.send(JobEvent::Finished {
+                            ok: false,
+                            message: e,
+                        });
+                        return;
+                    }
+                };
+                paths
+                    .into_iter()
+                    .map(|p| {
+                        let name = package::slal::discovery::slal_pack_display_name(&p)
+                            .unwrap_or_else(|| {
+                                p.file_stem()
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_default()
+                            });
+                        (p, name)
+                    })
+                    .collect()
+            } else {
+                let name = package::slal::discovery::slal_pack_display_name(&path)
+                    .unwrap_or_else(|| {
+                        path.file_stem()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    });
+                vec![(path.clone(), name)]
+            };
+
+            progress.set_message("Reading SLAL JSON…");
+            match package::project::Package::import_slal_pack_enriched(
+                candidates[0].0.clone(),
+                Some(&progress),
+            ) {
+                Ok(pack) => {
+                    let n = pack.scenes.len();
+                    let _ = tx.send(JobEvent::PackageUpdated {
+                        package: pack,
+                        message: format!("Imported {n} scene(s) from SLAL pack"),
+                        dirty: false, // Fresh SLAL import: new baseline, not an unsaved edit.
+                        slal_candidates: candidates,
+                        slal_candidate_idx: 0,
+                    });
+                }
+                Err(e) => {
+                    let _ = tx.send(JobEvent::Finished {
+                        ok: false,
+                        message: e,
+                    });
+                }
+            }
+        });
+    }
+
+    /// Re-import a different pack from the already-scanned `slal_candidates` list.
+    pub(crate) fn switch_slal_candidate(&mut self, idx: usize) {
+        let Some((path, _)) = self.slal_candidates.get(idx).cloned() else {
+            return;
+        };
+        let candidates = self.slal_candidates.clone();
         let tx = self.job_tx.clone();
         self.job = JobUi {
             active: true,
@@ -118,7 +206,9 @@ impl SceneBuilderApp {
                     let _ = tx.send(JobEvent::PackageUpdated {
                         package: pack,
                         message: format!("Imported {n} scene(s) from SLAL pack"),
-                        dirty: false, // Fresh SLAL import: new baseline, not an unsaved edit.
+                        dirty: false,
+                        slal_candidates: candidates,
+                        slal_candidate_idx: idx,
                     });
                 }
                 Err(e) => {
@@ -137,6 +227,8 @@ impl SceneBuilderApp {
             self.add_hkx_root(dir.to_path_buf());
         }
         let mut pack = self.package.clone();
+        let candidates = self.slal_candidates.clone();
+        let candidate_idx = self.slal_candidate_idx;
         let tx = self.job_tx.clone();
         self.job = JobUi {
             active: true,
@@ -155,6 +247,8 @@ impl SceneBuilderApp {
                         package: pack,
                         message: msg,
                         dirty: true, // Enrich-in-place modifies the working package.
+                        slal_candidates: candidates,
+                        slal_candidate_idx: candidate_idx,
                     });
                 }
                 Err(e) => {
@@ -193,9 +287,13 @@ impl SceneBuilderApp {
                     package,
                     message,
                     dirty,
+                    slal_candidates,
+                    slal_candidate_idx,
                 } => {
                     self.package = package;
                     self.dirty = dirty;
+                    self.slal_candidates = slal_candidates;
+                    self.slal_candidate_idx = slal_candidate_idx;
                     self.job.active = false;
                     self.close_stage_editor();
                     self.status = message;
@@ -216,6 +314,8 @@ impl SceneBuilderApp {
                     Ok(pack) => {
                         self.package = pack;
                         self.dirty = false;
+                        self.slal_candidates.clear();
+                        self.slal_candidate_idx = 0;
                         self.close_stage_editor();
                         self.status = format!("Opened {}", self.package.pack_path.display());
                         if let Some(id) = self.package.scenes.keys().next().cloned() {
@@ -230,7 +330,7 @@ impl SceneBuilderApp {
                         error!("{e}");
                     }
                 },
-                DialogResult::OpenSLAL(path) => self.start_slal_pack_import(path),
+                DialogResult::OpenSLALPath(path) => self.start_slal_import(path),
                 DialogResult::OpenOffset(path) => {
                     match self.package.import_offset_from_path(path) {
                         Ok(()) => {
