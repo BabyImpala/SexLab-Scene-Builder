@@ -1,8 +1,4 @@
-#[cfg(test)]
-#[path = "../../tests/unit/behavior_animlist.rs"]
-mod tests;
-
-use std::fmt;
+use super::error::AnimlistParseError;
 
 #[derive(Debug, Clone)]
 pub struct AnimLine {
@@ -11,6 +7,8 @@ pub struct AnimLine {
     pub event: String,
     pub file: String,
     pub anim_objects: Vec<String>,
+    /// 1-based line number in the AnimList file.
+    pub line_no: usize,
 }
 
 impl AnimLine {
@@ -56,19 +54,6 @@ impl AnimLine {
         })
     }
 }
-
-#[derive(Debug)]
-pub struct AnimlistParseError {
-    pub line: usize,
-    pub message: String,
-}
-
-impl fmt::Display for AnimlistParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "AnimList line {}: {}", self.line, self.message)
-    }
-}
-
 /// Parse FNIS AnimList text into animation lines (skips comments / Version / blanks).
 pub fn parse_animlist(text: &str) -> Result<Vec<AnimLine>, AnimlistParseError> {
     let mut out = Vec::new();
@@ -125,10 +110,40 @@ fn parse_line(line: &str, line_no: usize) -> Result<AnimLine, AnimlistParseError
     let anim_objects: Vec<String> = tokens.map(|s| s.to_string()).collect();
 
     Ok(AnimLine {
+        line_no,
         anim_type,
         options,
         event,
         file,
         anim_objects,
     })
+}
+
+/// One AnimList sequence: an `s` line and its `+` continuations, or a single `b` line.
+pub type Sequence = Vec<AnimLine>;
+
+/// Groups lines into sequences: `s` starts one, `+` continues the last one, `b` stands alone.
+pub fn group_sequences(lines: &[AnimLine]) -> Result<Vec<Sequence>, AnimlistParseError> {
+    let mut sequences: Vec<Sequence> = Vec::new();
+    for line in lines {
+        match line.anim_type.as_str() {
+            "s" | "b" => sequences.push(vec![line.clone()]),
+            "+" => match sequences.last_mut() {
+                Some(seq) => seq.push(line.clone()),
+                None => {
+                    return Err(AnimlistParseError {
+                        line: line.line_no,
+                        message: "`+` continuation line before any `s` line".into(),
+                    })
+                }
+            },
+            other => {
+                return Err(AnimlistParseError {
+                    line: line.line_no,
+                    message: format!("unsupported AnimList type `{other}`"),
+                })
+            }
+        }
+    }
+    Ok(sequences)
 }

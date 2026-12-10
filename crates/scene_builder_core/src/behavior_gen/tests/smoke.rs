@@ -1,10 +1,21 @@
-use super::*;
-use crate::behavior_gen::animlist::AnimLine;
-use crate::behavior_gen::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes, HkxPackError};
-use std::collections::HashMap;
+use crate::behavior_gen::{
+    animlist::{parse_animlist, AnimLine},
+    behavior_path_for_list,
+    error::HkxPackError,
+    generate::visit_lists,
+    generate_behavior_for_list,
+    generate_behavior_to,
+    hkx_conv::{hkx_bytes_to_xml, xml_to_hkx_bytes},
+    race_events::fixed_events_for_race,
+    xml_graph::build_behavior_xml,
+};
 use havok_classes::Classes;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::{
+    collections::{hash_map::DefaultHasher, HashMap},
+    fs,
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+};
 
 fn object_id_sequence(xml: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -50,7 +61,6 @@ fn assert_pack_matches_fixture(pack: &str, race: &str, list_name: &str, hkx_name
     let list_path = pack_dir.join(format!("FNIS_{pack}_List.txt"));
     fs::copy(&list, &list_path).unwrap();
     let out = tmp.join(format!("{pack}_Behavior.hkx"));
-    std::env::set_var("SLSB_KEEP_BEHAVIOR_XML", "1");
     generate_behavior_to(&list_path, &out).unwrap_or_else(|e| {
         panic!("generate failed for {pack}: {e}");
     });
@@ -133,7 +143,7 @@ fn billy_slp_corpus_byte_identical() {
         let Some(ref_hkx) = behavior_path_for_list(list) else {
             return;
         };
-        // Reference must exist next to the corpus list (same relative actors layout).
+        // The reference .hkx sits beside the list, in the same actors layout.
         if !ref_hkx.is_file() {
             return;
         }
@@ -349,7 +359,7 @@ fn dangling_pointer_is_rejected() {
     ));
 }
 
-/// Readable line diff against a reference FNIS XML (skips when the sample is absent).
+/// Line diff against a reference XML. Skips when the reference is absent.
 #[test]
 fn lesbiandd_xml_diff_against_reference() {
     let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/behavior_samples");
@@ -380,7 +390,7 @@ fn lesbiandd_xml_diff_against_reference() {
 }
 
 // ---------------------------------------------------------------------------
-// Semantic XML comparison against hkxconv reference output.
+// Semantic XML comparison against reference output.
 //
 // hkxconv (HKX2Library) and serde-hkx write the same object graph with
 // different object numbering and order, line endings, indentation, comment
@@ -558,7 +568,7 @@ fn assert_semantically_equal(reference: &str, actual: &str) {
     );
 }
 
-/// Reads a sample relative to the crate, or skips when it is absent.
+/// Reads a file relative to the crate, or returns None when absent.
 fn read_sample(rel: &str) -> Option<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
     match fs::read_to_string(&path) {
@@ -570,7 +580,7 @@ fn read_sample(rel: &str) -> Option<String> {
     }
 }
 
-/// hkxconv's decompile of FNIS_NCK30_Behavior.hkx.
+/// Reference decompile used by the comparison test.
 const HKXCONV_REFERENCE: &str = "../research/behavior_samples/hkxconv/FNIS_NCK30_Behavior.xml";
 /// serde-hkx's decompile of the same .hkx (the `OWN - ...` file).
 const SERDE_DECOMPILE: &str = "../research/behavior_samples/serde/FNIS_NCK30_Behavior.xml";

@@ -19,13 +19,3 @@ pub const SLAL_JSON_DIR: &str = "SLAnims/json";
 /// - `2`: plus Human positions that carry `strap_on` in the SLAL source.
 /// - `3`: plus every Human position.
 pub const FLEXIBILITY_LVL_FUTA: i32 = 2;
-
-/// Keep a decompiled copy of each generated `*_Behavior.hkx` next to it (same
-/// stem, `.xml` extension), for diffing against a reference. The sidecar is
-/// produced the same way the CLI's `hkx-to-xml` command would (pack, then
-/// decompile the resulting bytes back to XML via `hkx_bytes_to_xml`) rather
-/// than dumping the pre-pack XML template, since the two do not match
-/// byte-for-byte (object order/formatting differ) and only the decompiled
-/// form is comparable to a reference `.xml` pulled from a real `.hkx`.
-/// The `SLSB_KEEP_BEHAVIOR_XML` env var forces this on regardless.
-pub const KEEP_BEHAVIOR_XML: bool = false;

@@ -1,4 +1,4 @@
-//! Havok XML <-> HKX conversion (SSE/amd64 out, SE or LE in), in memory or on disk.
+//! Havok XML <-> HKX conversion, in memory and on disk.
 
 use havok_serde::HavokClass;
 use std::{collections::HashSet, fs, io, path::Path};
@@ -6,49 +6,15 @@ use serde_hkx::bytes::serde::hkx_header::HkxHeader;
 use serde_hkx::HavokSort as _;
 use serde_hkx_features::ClassMap;
 
-/// Why packing Havok XML into HKX bytes failed.
-#[derive(Debug)]
-pub enum HkxPackError {
-    /// The XML is malformed or has a dangling pointer.
-    Parse(String),
-    /// The class graph has a dependency cycle, a dangling pointer, an object
-    /// not reachable from `hkRootLevelContainer`, or no `hkRootLevelContainer`.
-    GraphInvalid(String),
-    /// Writing the HKX bytes failed.
-    Serialize(String),
-    /// Reading an HKX file back into XML failed.
-    Unpack(String),
-}
+use super::error::{HkxFileError, HkxPackError};
 
-impl std::fmt::Display for HkxPackError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Parse(s) => write!(f, "HKX pack failed: parse xml: {s}"),
-            Self::GraphInvalid(s) => write!(f, "HKX pack failed: graph invalid: {s}"),
-            Self::Serialize(s) => write!(f, "HKX pack failed: serialize: {s}"),
-            Self::Unpack(s) => write!(f, "HKX unpack failed: {s}"),
-        }
-    }
-}
-
-impl std::error::Error for HkxPackError {}
-
-/// Parse Havok XML into a class map. Fails on malformed XML. Does NOT catch
-/// dangling pointers - the XML deserializer stores each `#id` reference as a
-/// plain index and never looks it up, so a reference to a nonexistent object
-/// parses cleanly; see [`check_no_dangling_pointers`].
+/// Parses Havok XML into a class map. Pointer checks are in [`check_no_dangling_pointers`].
 fn parse_xml(xml: &str) -> Result<ClassMap<'_>, HkxPackError> {
     serde_hkx::from_str(xml).map_err(|e| HkxPackError::Parse(e.to_string()))
 }
 
-/// Every object's non-null (`!= 0`) dependency pointers must resolve to another
-/// object actually present in the map.
-///
-/// `HavokSort::checked_sort_for_bytes` does NOT catch this: its own cycle-detection
-/// walk (`check_cycle` in `serde_hkx::sort`) treats a dependency key missing from
-/// the map as a leaf and returns `Ok(())` for it, by design (it only checks for
-/// cycles, not missing nodes) - so a dangling pointer silently survives sort and
-/// would otherwise only surface as a corrupt/crashing `.hkx` in-game.
+/// Every non-null dependency pointer must resolve to an object in the map.
+/// The checked sort does not catch this case.
 fn check_no_dangling_pointers(classes: &ClassMap<'_>) -> Result<(), HkxPackError> {
     for (key, class) in classes {
         for dep in class.deps_indexes() {
@@ -63,15 +29,8 @@ fn check_no_dangling_pointers(classes: &ClassMap<'_>) -> Result<(), HkxPackError
     Ok(())
 }
 
-/// Every object must be reachable from `hkRootLevelContainer`.
-///
-/// `serde_hkx`'s sort only moves objects it reaches from the root. Anything else
-/// is kept, placed after the reachable set, and still written into the `.hkx`,
-/// so a template bug that detaches a subtree would ship silently. Reject it here
-/// instead.
-///
-/// If there is no `hkRootLevelContainer` this returns `Ok`; the checked sort
-/// reports that case.
+/// Every object must be reachable from `hkRootLevelContainer`. Unreachable objects would still be written.
+/// With no root container this returns `Ok`; the checked sort reports that.
 fn check_no_orphans(classes: &ClassMap<'_>) -> Result<(), HkxPackError> {
     let Some(root) = classes
         .iter()
@@ -119,13 +78,7 @@ fn check_no_orphans(classes: &ClassMap<'_>) -> Result<(), HkxPackError> {
     )))
 }
 
-/// Pack Havok XML → SSE (amd64) HKX bytes, fully in memory.
-///
-/// Same steps `convert(.., Format::Amd64)` runs (parse, sort, `new_skyrim_se`),
-/// except the sort is the checked variant, which rejects dependency cycles and a
-/// missing `hkRootLevelContainer`. Every pointer is additionally checked to
-/// resolve to a real object, and every object must be reachable from the root,
-/// before anything is written.
+/// Converts Havok XML to SSE (amd64) HKX bytes, running graph checks first.
 pub fn xml_to_hkx_bytes(xml: &str) -> Result<Vec<u8>, HkxPackError> {
     let mut classes = parse_xml(xml)?;
     check_no_dangling_pointers(&classes)?;
@@ -145,36 +98,6 @@ pub fn hkx_bytes_to_xml(bytes: &[u8]) -> Result<String, HkxPackError> {
         .sort_for_xml()
         .map_err(|e| HkxPackError::Unpack(e.to_string()))?;
     serde_hkx::to_string(&classes, top_ptr).map_err(|e| HkxPackError::Unpack(e.to_string()))
-}
-
-/// Failure converting a file: reading/writing it, or the conversion itself.
-#[derive(Debug)]
-pub enum HkxFileError {
-    Io(io::Error),
-    Pack(HkxPackError),
-}
-
-impl std::fmt::Display for HkxFileError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io(e) => write!(f, "{e}"),
-            Self::Pack(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for HkxFileError {}
-
-impl From<io::Error> for HkxFileError {
-    fn from(e: io::Error) -> Self {
-        Self::Io(e)
-    }
-}
-
-impl From<HkxPackError> for HkxFileError {
-    fn from(e: HkxPackError) -> Self {
-        Self::Pack(e)
-    }
 }
 
 /// Write `bytes` to `out` via a sibling temp file + rename, so a failed write

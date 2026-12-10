@@ -6,7 +6,6 @@
 //! - [`definitions`] — shared value types and lookup tables used across the model.
 //! - [`encode_binary`] — the `.slr` binary encoding trait.
 //! - [`behavior_gen`] — clean-room Behavior.hkx generation.
-//! - [`behavior_gen::hkx_pack`] — Havok XML <-> HKX conversion (bytes and files).
 
 pub mod behavior_gen;
 pub mod definitions;

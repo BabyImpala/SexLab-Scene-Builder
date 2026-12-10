@@ -1,54 +1,18 @@
-//! Reads, builds and writes a Behavior.hkx, and walks a tree for every AnimList in it.
+//! Builds and writes Behavior.hkx files, and walks trees of AnimLists.
 
-#[cfg(test)]
-#[path = "../../tests/unit/behavior_smoke.rs"]
-mod smoke_tests;
-
-use super::animlist::parse_animlist;
-use crate::package::constants::KEEP_BEHAVIOR_XML;
-use super::hkx_pack::{hkx_bytes_to_xml, xml_to_hkx_bytes};
-use super::paths::{behavior_path_for_list, is_fnis_animlist_layout, pack_name_from_list};
-use super::race_events::{fixed_events_for_race, race_path_from_list};
-use super::xml_graph::{build_behavior_xml, build_sequence_behavior_xml, SequenceAnim};
-use super::BehaviorGenError;
+use crate::behavior_gen::{
+    animlist::{group_sequences, parse_animlist},
+    hkx_conv::xml_to_hkx_bytes,
+    paths::{behavior_path_for_list, is_fnis_animlist_layout, pack_name_from_list},
+    race_events::{fixed_events_for_race, race_path_from_list},
+    xml_graph::{build_behavior_xml, build_sequence_behavior_xml},
+    BehaviorGenError,
+};
+use super::dump::write_sidecar_xml;
 use log::{info, warn};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-
-/// Group parsed AnimList lines into sequences: `s` starts one, `+` continues it,
-/// `b` lines become their own one-stage sequence.
-pub(crate) fn group_sequence_lines(
-    lines: &[super::animlist::AnimLine],
-) -> Result<Vec<SequenceAnim>, BehaviorGenError> {
-    let mut sequences: Vec<SequenceAnim> = Vec::new();
-    for line in lines {
-        match line.anim_type.as_str() {
-            "s" => sequences.push(vec![line.clone()]),
-            "+" => match sequences.last_mut() {
-                Some(seq) => seq.push(line.clone()),
-                None => {
-                    return Err(BehaviorGenError::Parse(
-                        super::animlist::AnimlistParseError {
-                            line: 0,
-                            message: "`+` continuation line before any `s` line".into(),
-                        },
-                    ))
-                }
-            },
-            "b" => sequences.push(vec![line.clone()]),
-            other => {
-                return Err(BehaviorGenError::Skipped(format!(
-                    "unsupported AnimList type `{other}`"
-                )))
-            }
-        }
-    }
-    if sequences.iter().any(|s| s.is_empty()) {
-        return Err(BehaviorGenError::EmptyList);
-    }
-    Ok(sequences)
-}
 
 /// Generate Behavior.hkx next to the natural behaviors folder for this list.
 pub fn generate_behavior_for_list(list_path: &Path) -> Result<PathBuf, BehaviorGenError> {
@@ -97,7 +61,16 @@ pub fn generate_behavior_to(list_path: &Path, out_hkx: &Path) -> Result<(), Beha
     let xml = if lines.iter().all(|l| l.anim_type == "b") {
         build_behavior_xml(&pack, &lines, &fixed)
     } else {
-        let sequences = group_sequence_lines(&lines)?;
+        if let Some(bad) = lines
+            .iter()
+            .find(|l| !matches!(l.anim_type.as_str(), "s" | "+" | "b"))
+        {
+            return Err(BehaviorGenError::Skipped(format!(
+                "unsupported AnimList type `{}`",
+                bad.anim_type
+            )));
+        }
+        let sequences = group_sequences(&lines)?;
         build_sequence_behavior_xml(&pack, &sequences, &fixed)
     };
 
@@ -114,22 +87,7 @@ pub fn generate_behavior_to(list_path: &Path, out_hkx: &Path) -> Result<(), Beha
         let _ = fs::remove_file(&tmp_hkx);
         return Err(e.into());
     }
-    if KEEP_BEHAVIOR_XML || std::env::var_os("SLSB_KEEP_BEHAVIOR_XML").is_some() {
-        // Decompile the .hkx we just wrote back into XML, the same way the CLI's
-        // `hkx-to-xml` command would (`hkx_bytes_to_xml`). Writing the pre-pack
-        // `xml` template directly used to diverge from that output (different
-        // object order/formatting), which made it useless for diffing against a
-        // reference pulled from a real .hkx.
-        match hkx_bytes_to_xml(&bytes) {
-            Ok(roundtripped) => {
-                let _ = fs::write(out_hkx.with_extension("xml"), roundtripped);
-            }
-            Err(e) => warn!(
-                "could not decompile {} back to XML for SLSB_KEEP_BEHAVIOR_XML: {e}",
-                out_hkx.display()
-            ),
-        }
-    }
+    write_sidecar_xml(out_hkx, &bytes);
 
     info!(
         "Generated behavior {} from {}",
@@ -156,7 +114,7 @@ pub fn generate_behaviors_under(root: &Path) -> Result<Vec<PathBuf>, BehaviorGen
     Ok(generated)
 }
 
-fn visit_lists(dir: &Path, f: &mut dyn FnMut(&Path)) -> io::Result<()> {
+pub(in crate::behavior_gen) fn visit_lists(dir: &Path, f: &mut dyn FnMut(&Path)) -> io::Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }

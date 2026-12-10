@@ -1,12 +1,6 @@
 //! Race-specific FNIS fixed event names (indices 0–10).
 //!
-//! Observed from shipped `FNIS_*_Behavior.hkx` under SLAL Packs (Billy SLP).
-//! Events 2–10 are identical across races; 0 (and rarely 1) come from the
-//! vanilla race behavior default/unequip event names FNIS embeds.
-
-#[cfg(test)]
-#[path = "../../tests/unit/behavior_race_events.rs"]
-mod tests;
+//! Events 2–10 are the same for every race; events 0 and 1 vary by race.
 
 const EVENTS_2_TO_10: &[&str] = &[
     "AnimObjLoad",
@@ -21,8 +15,6 @@ const EVENTS_2_TO_10: &[&str] = &[
 ];
 
 /// Build the 11 fixed event names for a race folder under `meshes/actors/`.
-///
-/// `race_path` uses forward slashes, e.g. `character`, `chaurus`, `dlc02/scrib`.
 pub fn fixed_events_for_race(race_path: &str) -> [&'static str; 11] {
     let (e0, e1) = event0_and_unequip(race_path);
     [
@@ -60,7 +52,7 @@ fn event0_and_unequip(race_path: &str) -> (&'static str, &'static str) {
         | "dwarvenspherecenturion"
         | "dwarvensteamcenturion"
         | "dlc02/hmdaedra" => "forceFurnExit",
-        // Default for the majority of creature races in the Billy corpus
+        // Default for most creature races
         _ => "returnToDefault",
     };
     (e0, unequip)
