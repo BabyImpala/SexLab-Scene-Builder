@@ -3,17 +3,14 @@
 //! Shared by the position fields (existence badge, autocomplete) and the HKX preview, so it
 //! lives with the app rather than with either window.
 
-use std::path::PathBuf;
-
-use egui::{Context, ViewportId};
-
 use super::app_base::SceneBuilderApp;
 use crate::window_stage::preview::viewport_id::repaint_hook;
+use egui::{Context, ViewportId};
+use std::path::PathBuf;
 
 impl SceneBuilderApp {
     /// Scan every remembered HKX root into `hkx_index`, once per app run. Called as soon as a
     /// stage editor is open (so filename fields get live existence/autocomplete right away),
-    /// not only when the HKX preview panel itself is expanded.
     pub(crate) fn ensure_hkx_roots_scanned(&mut self, ctx: &Context, viewport: ViewportId) {
         if std::mem::replace(&mut self.hkx_roots_scanned, true) {
             return;

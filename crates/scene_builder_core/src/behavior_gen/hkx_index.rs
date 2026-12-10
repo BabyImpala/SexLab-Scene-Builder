@@ -85,7 +85,8 @@ impl HkxIndex {
                 contains.push(name);
             }
         }
-        let by_len_then_name = |a: &String, b: &String| a.len().cmp(&b.len()).then_with(|| a.cmp(b));
+        let by_len_then_name =
+            |a: &String, b: &String| a.len().cmp(&b.len()).then_with(|| a.cmp(b));
         starts.sort_by(by_len_then_name);
         contains.sort_by(by_len_then_name);
         starts.extend(contains);

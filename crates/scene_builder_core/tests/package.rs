@@ -837,7 +837,9 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
     assert_eq!(floor.furniture.offset.y, 0.0);
 
     let exported_floor = scene_to_slal_animation(floor).unwrap();
-    assert!(exported_floor["actors"][0]["stages"][0].get("forward").is_none());
+    assert!(exported_floor["actors"][0]["stages"][0]
+        .get("forward")
+        .is_none());
     assert_eq!(exported_floor["actors"][1]["stages"][0]["forward"], 40.0);
 
     // Solo scene: untouched on import and export.
@@ -1012,7 +1014,8 @@ fn slr_binary_merges_scene_tags_into_stages_and_writes_filtered_scene_count() {
             ..Node::default()
         },
     );
-    good.graph.insert(good.stages[1].id.clone(), Node::default());
+    good.graph
+        .insert(good.stages[1].id.clone(), Node::default());
     good.tags = vec!["Anubs".into(), "Vaginal".into(), "Invis Furn".into()];
     // Stage 0 has no stage-only tags (matches fresh SLAL import); stage 1 adds one + a dup.
     good.stages[0].tags.clear();

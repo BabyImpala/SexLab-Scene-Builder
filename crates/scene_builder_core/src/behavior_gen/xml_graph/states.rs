@@ -48,7 +48,13 @@ pub(super) fn empty_clip_trigger_array(id: &str) -> String {
     )
 }
 
-pub(super) fn clip_generator(id: &str, name: &str, anim_path: &str, triggers: &str, mode: &str) -> String {
+pub(super) fn clip_generator(
+    id: &str,
+    name: &str,
+    anim_path: &str,
+    triggers: &str,
+    mode: &str,
+) -> String {
     format!(
         r#"
 		<hkobject name="{id}" class="hkbClipGenerator" signature="0x333b85b9">

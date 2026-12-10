@@ -23,7 +23,12 @@ pub(super) fn blend_transition(id: &str) -> String {
 ///
 /// Sequence roots also set `FLAG_TO_NESTED_STATE_ID_IS_VALID`.
 /// The `b`-line root wildcard leaves this flag unset.
-pub(super) fn wildcard_transition(blend_id: &str, event_id: i32, to_state: i32, is_sequence_root: bool) -> String {
+pub(super) fn wildcard_transition(
+    blend_id: &str,
+    event_id: i32,
+    to_state: i32,
+    is_sequence_root: bool,
+) -> String {
     let flags = if is_sequence_root {
         "FLAG_TO_NESTED_STATE_ID_IS_VALID|FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION"
     } else {

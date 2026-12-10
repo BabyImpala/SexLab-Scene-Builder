@@ -119,7 +119,10 @@ impl Package {
     /// by finding which FNIS AnimList folder matches the most stage events in this package.
     /// Useful in multi-pack mods (e.g. Anubs) where several `SLAnims/json/*.json` files share
     /// one mod root and `SLAnims/source/` may be absent.
-    pub(crate) fn resolve_anim_dir_from_fnis_lists(&self, fnis_lists: &[PathBuf]) -> Option<String> {
+    pub(crate) fn resolve_anim_dir_from_fnis_lists(
+        &self,
+        fnis_lists: &[PathBuf],
+    ) -> Option<String> {
         let mut pack_events: HashSet<String> = HashSet::new();
         for scene in self.scenes.values() {
             for stage in &scene.stages {

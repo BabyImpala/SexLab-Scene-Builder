@@ -49,7 +49,11 @@ impl Package {
         if let Some(ref dir) = pack_dir {
             discovery::collect_slal_enrich_files(dir, &mut fnis_lists, &mut source_files)?;
         } else if let Some(parent) = json_path.parent().filter(|p| p.is_dir()) {
-            discovery::collect_slal_enrich_files_shallow(parent, &mut fnis_lists, &mut source_files)?;
+            discovery::collect_slal_enrich_files_shallow(
+                parent,
+                &mut fnis_lists,
+                &mut source_files,
+            )?;
         }
 
         let mut prjct = Package::parse_slal_json(json_path.clone())?;
@@ -82,11 +86,9 @@ impl Package {
             // AnimDirName in case the SLAL JSON's "name" didn't indicate an InvisFurn pack.
             for scene in prjct.scenes.values_mut() {
                 if scene.furniture.offset == crate::definitions::Offset::default() {
-                    if let Some(marker_offset) = invisfurn_furniture_offset(
-                        &prjct.anim_dir_name,
-                        &scene.name,
-                        &scene.tags,
-                    ) {
+                    if let Some(marker_offset) =
+                        invisfurn_furniture_offset(&prjct.anim_dir_name, &scene.name, &scene.tags)
+                    {
                         scene.furniture.offset = marker_offset;
                     }
                 }
@@ -94,11 +96,9 @@ impl Package {
                     || (scene.furniture.furni_types.len() == 1
                         && scene.furniture.furni_types[0] == "None");
                 if is_default_furn {
-                    if let Some(furn_types) = invisfurn_furniture_types(
-                        &prjct.anim_dir_name,
-                        &scene.name,
-                        &scene.tags,
-                    ) {
+                    if let Some(furn_types) =
+                        invisfurn_furniture_types(&prjct.anim_dir_name, &scene.name, &scene.tags)
+                    {
                         scene.furniture.furni_types = furn_types;
                     }
                 }

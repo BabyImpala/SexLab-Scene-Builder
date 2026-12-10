@@ -1,6 +1,6 @@
 use super::{
     data::{behavior_graph, graph_data, root_container, string_data, variable_value_set},
-    ids::{IdGen, payload_id_for, xml_escape},
+    ids::{payload_id_for, xml_escape, IdGen},
     primitives::{event_prop_array, string_payload},
     states::{clip_generator, empty_clip_trigger_array, state_info, state_machine},
     transitions::{blend_transition, transition_array, wildcard_transition},

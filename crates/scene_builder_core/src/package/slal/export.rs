@@ -5,30 +5,23 @@ use std::{
     path::Path,
 };
 
-use crate::definitions::racekeys::map_racekey_to_legacy;
 use super::super::constants::{MS_PER_SECOND, SLAL_JSON_DIR};
 use super::super::fnis::write::{sanitize_anim_id, strip_actor_stage_suffix};
 use super::super::project::{
+    scene::{position::Position, position_info::PositionInfo, stage::Stage, Scene},
     Package,
-    scene::{
-        Scene,
-        stage::Stage,
-        position::Position,
-        position_info::PositionInfo,
-    },
 };
 use super::offsets::slal_forward_compensation;
+use crate::definitions::racekeys::map_racekey_to_legacy;
 
 impl Package {
     /// Export the full SLAL pack (JSON, FNIS lists, behaviors), staging then merging.
     pub fn write_slal_pack(&self, root_dir: &Path) -> Result<(), String> {
         self.write_pack_merged(root_dir, |staging| {
-            self.write_slal_json(staging).map_err(|e| {
-                std::io::Error::new(std::io::ErrorKind::Other, e)
-            })?;
-            self.write_fnis_files_slal(staging).map_err(|e| {
-                std::io::Error::new(std::io::ErrorKind::Other, e)
-            })?;
+            self.write_slal_json(staging)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            self.write_fnis_files_slal(staging)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             self.generate_behaviors(staging)?;
             Ok(())
         })
@@ -85,7 +78,9 @@ impl Package {
             .values()
             .filter(|s| !s.has_warnings && !s.stages.is_empty())
         {
-            let Ok(stages) = linear_stage_order(scene) else { continue };
+            let Ok(stages) = linear_stage_order(scene) else {
+                continue;
+            };
             if !scene_has_unique_event_names(&stages) {
                 continue;
             }
@@ -211,7 +206,10 @@ pub fn scene_to_slal_animation(scene: &Scene) -> Result<serde_json::Value, Strin
 }
 
 /// As [`scene_to_slal_animation`], with the caller deciding whether Event Names are used.
-pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<serde_json::Value, String> {
+pub fn scene_to_slal_animation_with(
+    scene: &Scene,
+    use_names: bool,
+) -> Result<serde_json::Value, String> {
     let stages = linear_stage_order(scene)?;
     let anim_id = derive_slal_anim_id(scene, &stages, use_names);
     let anim_name = if scene.name.is_empty() {
@@ -220,12 +218,15 @@ pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<se
         scene.name.clone()
     };
 
-    // SLAL only has a single flat tag list per animation. Scene tags and 
+    // SLAL only has a single flat tag list per animation. Scene tags and
     // first stage's tags are combined to avoid losing information on export.
     let mut tag_set: Vec<String> = scene.tags.clone();
     if let Some(first_stage) = stages.first() {
         for t in &first_stage.tags {
-            if !tag_set.iter().any(|existing| existing.eq_ignore_ascii_case(t)) {
+            if !tag_set
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(t))
+            {
                 tag_set.push(t.clone());
             }
         }
@@ -253,18 +254,14 @@ pub fn scene_to_slal_animation_with(scene: &Scene, use_names: bool) -> Result<se
             let pos = stage.positions.get(actor_idx).ok_or_else(|| {
                 format!(
                     "Scene '{}' stage '{}' missing position {}",
-                    anim_name, stage.id.0, actor_idx + 1
+                    anim_name,
+                    stage.id.0,
+                    actor_idx + 1
                 )
             })?;
-            let event_id = position_slal_event(pos, use_names)
-                .unwrap_or_else(|| {
-                    format!(
-                        "{}_A{}_S{}",
-                        anim_id,
-                        actor_idx + 1,
-                        actor_stages.len() + 1
-                    )
-                });
+            let event_id = position_slal_event(pos, use_names).unwrap_or_else(|| {
+                format!("{}_A{}_S{}", anim_id, actor_idx + 1, actor_stages.len() + 1)
+            });
 
             let mut stage_obj = serde_json::json!({ "id": event_id });
             let off = &pos.offset;
@@ -407,17 +404,11 @@ pub fn linear_stage_order(scene: &Scene) -> Result<Vec<&Stage>, String> {
         if !visited.insert(id.0.clone()) {
             return Err(format!("Scene '{}' has a cycle in its stage graph", label));
         }
-        let stage = scene.get_stage(&id).ok_or_else(|| {
-            format!(
-                "Scene '{}' references missing stage '{}'",
-                label, id.0
-            )
-        })?;
+        let stage = scene
+            .get_stage(&id)
+            .ok_or_else(|| format!("Scene '{}' references missing stage '{}'", label, id.0))?;
         ordered.push(stage);
-        current = scene
-            .graph
-            .get(&id)
-            .and_then(|n| n.dest.first().cloned());
+        current = scene.graph.get(&id).and_then(|n| n.dest.first().cloned());
     }
 
     if ordered.len() != scene.stages.len() {

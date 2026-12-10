@@ -5,8 +5,8 @@
 
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::widgets;
-use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use egui::RichText;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 
 /// What happened on this frame's draw of the field, beyond the text edit itself.
 pub(crate) struct HkxFieldResponse {

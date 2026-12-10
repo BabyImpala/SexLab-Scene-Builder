@@ -1,5 +1,6 @@
 //! Builds and writes Behavior.hkx files, and walks trees of AnimLists.
 
+use super::dump::write_sidecar_xml;
 use crate::behavior_gen::{
     animlist::{group_sequences, parse_animlist},
     hkx_conv::xml_to_hkx_bytes,
@@ -8,7 +9,6 @@ use crate::behavior_gen::{
     xml_graph::{build_behavior_xml, build_sequence_behavior_xml},
     BehaviorGenError,
 };
-use super::dump::write_sidecar_xml;
 use log::{info, warn};
 use std::fs;
 use std::io;

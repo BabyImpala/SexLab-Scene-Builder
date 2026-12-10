@@ -67,7 +67,12 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn open_stage_editor(&mut self, ctx: &Context, scene_id: &NanoID, stage_id: &NanoID) {
+    pub(crate) fn open_stage_editor(
+        &mut self,
+        ctx: &Context,
+        scene_id: &NanoID,
+        stage_id: &NanoID,
+    ) {
         let Some(editor) = self.build_stage_editor(scene_id, stage_id) else {
             return;
         };

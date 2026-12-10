@@ -1,10 +1,10 @@
 use super::super::editor_states::{StageEditorAction, StageEditorState};
-use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::tag_card;
 use crate::ui_element::widgets;
 use egui::{pos2, vec2, CornerRadius, Rect, Sense, Stroke, StrokeKind};
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 
 pub(crate) fn render_positions_section(
     ui: &mut egui::Ui,

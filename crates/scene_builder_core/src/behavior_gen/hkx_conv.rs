@@ -1,10 +1,10 @@
 //! Havok XML <-> HKX conversion, in memory and on disk.
 
 use havok_serde::HavokClass;
-use std::{collections::HashSet, fs, io, path::Path};
 use serde_hkx::bytes::serde::hkx_header::HkxHeader;
 use serde_hkx::HavokSort as _;
 use serde_hkx_features::ClassMap;
+use std::{collections::HashSet, fs, io, path::Path};
 
 use super::error::{HkxFileError, HkxPackError};
 

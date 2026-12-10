@@ -164,8 +164,7 @@ impl SceneBuilderApp {
                 v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, p.border_strong);
                 ui.spacing_mut().interact_size.y = sizing::SLAL_SWITCHER_HEIGHT;
 
-                let shown_text =
-                    egui::RichText::new(shown).size(sizing::TEXT_SIZE_HEADING - 2.0);
+                let shown_text = egui::RichText::new(shown).size(sizing::TEXT_SIZE_HEADING - 2.0);
                 let combo = egui::ComboBox::from_id_salt("slal_candidate_switcher")
                     .selected_text(shown_text)
                     .width(width)

@@ -24,7 +24,11 @@ pub(super) fn variable_value_set(id: &str, variables: &[(String, &str)]) -> Stri
         variables.len()
     )
 }
-pub(super) fn string_data(id: &str, event_names: &[String], variables: &[(String, &str)]) -> String {
+pub(super) fn string_data(
+    id: &str,
+    event_names: &[String],
+    variables: &[(String, &str)],
+) -> String {
     let events: String = event_names
         .iter()
         .map(|e| format!("\n\t\t\t\t<hkcstring>{}</hkcstring>", xml_escape(e)))

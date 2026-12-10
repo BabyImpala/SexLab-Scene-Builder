@@ -3,10 +3,10 @@ use crate::app_prefs::constants;
 use crate::ui_element::toasts::ToastKind;
 use crate::window_graph::nodes_layout;
 use egui::Context;
-use scene_builder_core::definitions::NanoID;
-use scene_builder_core::definitions::Node as GraphNode;
-use scene_builder_core::package::project::scene::stage::Stage;
-use scene_builder_core::package::project::scene::Scene;
+use scene_builder_core::{
+    definitions::NanoID, definitions::Node as GraphNode, package::project::scene::stage::Stage,
+    package::project::scene::Scene,
+};
 
 impl SceneBuilderApp {
     pub(crate) fn add_blank_scene(&mut self) {

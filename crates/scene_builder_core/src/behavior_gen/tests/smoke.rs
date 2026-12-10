@@ -3,8 +3,7 @@ use crate::behavior_gen::{
     behavior_path_for_list,
     error::HkxPackError,
     generate::visit_lists,
-    generate_behavior_for_list,
-    generate_behavior_to,
+    generate_behavior_for_list, generate_behavior_to,
     hkx_conv::{hkx_bytes_to_xml, xml_to_hkx_bytes},
     race_events::fixed_events_for_race,
     xml_graph::build_behavior_xml,
@@ -588,7 +587,8 @@ const SERDE_DECOMPILE: &str = "../research/behavior_samples/serde/FNIS_NCK30_Beh
 /// Our decompiler should agree with hkxconv on the same binary.
 #[test]
 fn serde_hkx_decompile_matches_hkxconv_reference() {
-    let (Some(reference), Some(own)) = (read_sample(HKXCONV_REFERENCE), read_sample(SERDE_DECOMPILE))
+    let (Some(reference), Some(own)) =
+        (read_sample(HKXCONV_REFERENCE), read_sample(SERDE_DECOMPILE))
     else {
         return;
     };
@@ -610,14 +610,21 @@ fn pack_then_unpack_matches_hkxconv_reference() {
 #[test]
 fn orphan_object_is_rejected() {
     let (xml, _) = inline_xml();
-    assert!(xml.contains("</hksection>"), "generated XML has no </hksection>");
-    let orphan = "<hkobject name=\"#9999\" class=\"hkbVariableBindingSet\" signature=\"0x338ad4ff\">\
+    assert!(
+        xml.contains("</hksection>"),
+        "generated XML has no </hksection>"
+    );
+    let orphan =
+        "<hkobject name=\"#9999\" class=\"hkbVariableBindingSet\" signature=\"0x338ad4ff\">\
 <hkparam name=\"bindings\" numelements=\"0\"></hkparam></hkobject>\n";
     let broken = xml.replacen("</hksection>", &format!("{orphan}</hksection>"), 1);
     match xml_to_hkx_bytes(&broken) {
         Err(HkxPackError::GraphInvalid(msg)) => {
             assert!(msg.contains("not reachable"), "unexpected message: {msg}");
-            assert!(msg.contains("#9999"), "orphan id missing from message: {msg}");
+            assert!(
+                msg.contains("#9999"),
+                "orphan id missing from message: {msg}"
+            );
         }
         other => panic!(
             "expected GraphInvalid for orphan, got {:?}",

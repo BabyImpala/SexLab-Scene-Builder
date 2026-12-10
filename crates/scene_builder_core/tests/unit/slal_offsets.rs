@@ -96,28 +96,66 @@ fn forward_compensation_inverts_center_adjust_for_all_distributions() {
 #[test]
 fn invisfurn_marker_offsets_for_consistent_tag_types() {
     assert_eq!(
-        invisfurn_furniture_offset("Pack", "Anubs Adult Table (Invisible)", &tags(&["InvisFurn", "Table"])),
-        Some(Offset { x: 0.0, y: -22.9, z: 0.0, r: 0.0 })
+        invisfurn_furniture_offset(
+            "Pack",
+            "Anubs Adult Table (Invisible)",
+            &tags(&["InvisFurn", "Table"])
+        ),
+        Some(Offset {
+            x: 0.0,
+            y: -22.9,
+            z: 0.0,
+            r: 0.0
+        })
     );
     assert_eq!(
         invisfurn_furniture_offset("Pack", "Counter Sex", &tags(&["InvisFurn", "Counter"])),
-        Some(Offset { x: 0.0, y: -22.1, z: 0.0, r: 0.0 })
+        Some(Offset {
+            x: 0.0,
+            y: -22.1,
+            z: 0.0,
+            r: 0.0
+        })
     );
     assert_eq!(
-        invisfurn_furniture_offset("Pack", "Wall Front", &tags(&["InvisFurn", "Wall", "WallBaseboard"])),
-        Some(Offset { x: 0.0, y: -28.5, z: 0.0, r: 0.0 })
+        invisfurn_furniture_offset(
+            "Pack",
+            "Wall Front",
+            &tags(&["InvisFurn", "Wall", "WallBaseboard"])
+        ),
+        Some(Offset {
+            x: 0.0,
+            y: -28.5,
+            z: 0.0,
+            r: 0.0
+        })
     );
     assert_eq!(
         invisfurn_furniture_offset("Pack", "Alchemy", &tags(&["InvisFurn", "AlchemyWB"])),
-        Some(Offset { x: 0.0, y: -18.3, z: 0.0, r: 0.0 })
+        Some(Offset {
+            x: 0.0,
+            y: -18.3,
+            z: 0.0,
+            r: 0.0
+        })
     );
     assert_eq!(
         invisfurn_furniture_offset("Pack", "Enchant", &tags(&["InvisFurn", "EnchantingWB"])),
-        Some(Offset { x: 0.0, y: -16.7, z: 0.0, r: 0.0 })
+        Some(Offset {
+            x: 0.0,
+            y: -16.7,
+            z: 0.0,
+            r: 0.0
+        })
     );
     assert_eq!(
         invisfurn_furniture_offset("Pack", "Bench", &tags(&["InvisFurn", "BenchNoble4"])),
-        Some(Offset { x: 0.0, y: 36.0, z: 0.0, r: 180.0 })
+        Some(Offset {
+            x: 0.0,
+            y: 36.0,
+            z: 0.0,
+            r: 180.0
+        })
     );
     assert_eq!(
         invisfurn_furniture_offset(
@@ -125,7 +163,12 @@ fn invisfurn_marker_offsets_for_consistent_tag_types() {
             "Throne Worship",
             &tags(&["InvisFurn", "Throne", "ThroneRiften", "ChairNoble"])
         ),
-        Some(Offset { x: 0.0, y: 49.0, z: 0.0, r: 180.0 })
+        Some(Offset {
+            x: 0.0,
+            y: 49.0,
+            z: 0.0,
+            r: 180.0
+        })
     );
 }
 
@@ -137,7 +180,11 @@ fn invisfurn_skips_chair_bed_and_non_invisfurn_scenes() {
         None
     );
     assert_eq!(
-        invisfurn_furniture_offset("Pack", "Adult Bed Invis", &tags(&["InvisFurn", "Bed", "DoubleBed"])),
+        invisfurn_furniture_offset(
+            "Pack",
+            "Adult Bed Invis",
+            &tags(&["InvisFurn", "Bed", "DoubleBed"])
+        ),
         None
     );
     // AnimObject furniture packs (e.g., Billyy) without InvisFurn must never match.
@@ -168,7 +215,12 @@ fn invisfurn_falls_back_to_scene_name_and_pack_name() {
             "AnubsShota Table 2 (Invisible)",
             &tags(&["InvisFurn", "smF"])
         ),
-        Some(Offset { x: 0.0, y: -22.9, z: 0.0, r: 0.0 })
+        Some(Offset {
+            x: 0.0,
+            y: -22.9,
+            z: 0.0,
+            r: 0.0
+        })
     );
     // HUMAN INVIS.json omits `InvisFurn` on its wall scenes, relying on the pack name.
     assert_eq!(
@@ -177,7 +229,12 @@ fn invisfurn_falls_back_to_scene_name_and_pack_name() {
             "Anubs  Wall Front",
             &tags(&["Anubs", "Standing", "wall"])
         ),
-        Some(Offset { x: 0.0, y: -28.5, z: 0.0, r: 0.0 })
+        Some(Offset {
+            x: 0.0,
+            y: -28.5,
+            z: 0.0,
+            r: 0.0
+        })
     );
     // Chair scene with only `InvisFurn` tag still returns None.
     assert_eq!(

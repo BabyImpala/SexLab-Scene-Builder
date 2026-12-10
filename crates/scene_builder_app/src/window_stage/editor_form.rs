@@ -7,10 +7,10 @@ use crate::ui_element::widgets;
 
 use super::editor_states::{StageEditorAction, StageEditorState};
 use super::header;
-use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use super::positions::{positions_section, slal_section};
 use super::stage_tag_card;
 use super::validation;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 
 /// Render the stage editor form content. Call this inside a `CentralPanel` of the
 /// stage editor viewport — do NOT wrap in `egui::Window` (the editor now runs in

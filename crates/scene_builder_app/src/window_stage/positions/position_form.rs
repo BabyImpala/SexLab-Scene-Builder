@@ -1,5 +1,4 @@
 use super::super::editor_states::StageEditorAction;
-use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use crate::app_prefs::constants;
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::chip_widgets;
@@ -7,6 +6,7 @@ use crate::ui_element::hkx_field;
 use crate::ui_element::tag_card;
 use crate::ui_element::widgets;
 use egui::RichText;
+use scene_builder_core::behavior_gen::hkx_index::HkxIndex;
 use scene_builder_core::package::project::scene::position::Position;
 use scene_builder_core::package::project::scene::position_info::PositionInfo;
 

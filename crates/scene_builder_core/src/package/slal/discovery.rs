@@ -298,10 +298,7 @@ fn collect_slal_enrich_files_rec(
 
 /// Check `source_files` for a file whose stem matches `json_path`'s stem (case-insensitive)
 /// and extract its `anim_dir("...")` directive.
-pub fn resolve_anim_dir_from_sources(
-    json_path: &Path,
-    source_files: &[PathBuf],
-) -> Option<String> {
+pub fn resolve_anim_dir_from_sources(json_path: &Path, source_files: &[PathBuf]) -> Option<String> {
     let json_base_name = json_path.file_stem()?.to_str()?;
 
     for source_path in source_files {

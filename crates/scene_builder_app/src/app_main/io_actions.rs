@@ -149,8 +149,8 @@ impl SceneBuilderApp {
                     })
                     .collect()
             } else {
-                let name = package::slal::discovery::slal_pack_display_name(&path)
-                    .unwrap_or_else(|| {
+                let name =
+                    package::slal::discovery::slal_pack_display_name(&path).unwrap_or_else(|| {
                         path.file_stem()
                             .map(|s| s.to_string_lossy().into_owned())
                             .unwrap_or_default()

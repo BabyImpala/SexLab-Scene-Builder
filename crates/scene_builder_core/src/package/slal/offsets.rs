@@ -36,14 +36,54 @@ use super::super::project::scene::stage::Stage;
 //
 // For `Bench` and `Throne`, SexLab P+ anchors sit at the seat center facing OUT (+Y),
 // while FMS markers sit in front of the seat (+Y of P+) facing IN (+180°).
-const MARKER_TABLE: Offset = Offset { x: 0.0, y: -22.9, z: 0.0, r: 0.0 };
-const MARKER_COUNTER: Offset = Offset { x: 0.0, y: -22.1, z: 0.0, r: 0.0 };
-const MARKER_WALL: Offset = Offset { x: 0.0, y: -28.5, z: 0.0, r: 0.0 };
-const MARKER_ALCHEMY: Offset = Offset { x: 0.0, y: -18.3, z: 0.0, r: 0.0 };
-const MARKER_ENCHANTING: Offset = Offset { x: 0.0, y: -16.7, z: 0.0, r: 0.0 };
-const MARKER_WORKBENCH: Offset = Offset { x: 0.0, y: -22.9, z: 0.0, r: 0.0 };
-const MARKER_BENCH: Offset = Offset { x: 0.0, y: 36.0, z: 0.0, r: 180.0 };
-const MARKER_THRONE: Offset = Offset { x: 0.0, y: 49.0, z: 0.0, r: 180.0 };
+const MARKER_TABLE: Offset = Offset {
+    x: 0.0,
+    y: -22.9,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_COUNTER: Offset = Offset {
+    x: 0.0,
+    y: -22.1,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_WALL: Offset = Offset {
+    x: 0.0,
+    y: -28.5,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_ALCHEMY: Offset = Offset {
+    x: 0.0,
+    y: -18.3,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_ENCHANTING: Offset = Offset {
+    x: 0.0,
+    y: -16.7,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_WORKBENCH: Offset = Offset {
+    x: 0.0,
+    y: -22.9,
+    z: 0.0,
+    r: 0.0,
+};
+const MARKER_BENCH: Offset = Offset {
+    x: 0.0,
+    y: 36.0,
+    z: 0.0,
+    r: 180.0,
+};
+const MARKER_THRONE: Offset = Offset {
+    x: 0.0,
+    y: 49.0,
+    z: 0.0,
+    r: 180.0,
+};
 
 /// Applies legacy SexLab's `sslBaseAnimation.CalcCenterAdjuster` to a stage's position
 /// offsets (`offset.y`). Solo stages (`positions.len() <= 1`) are left unchanged.
@@ -92,7 +132,11 @@ pub fn slal_forward_compensation(stage: &Stage) -> f32 {
         max_y = max_y.max(pos.offset.y);
     }
     let comp = if min_y + max_y >= 0.0 { max_y } else { min_y };
-    if comp == 0.0 { 0.0 } else { comp }
+    if comp == 0.0 {
+        0.0
+    } else {
+        comp
+    }
 }
 
 /// Returns the `scene.furniture.offset` needed to align a legacy `FurnitureMarkerSex`
