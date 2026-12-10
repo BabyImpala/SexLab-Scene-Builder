@@ -120,11 +120,12 @@ pub(crate) fn render_position_form(
                 }
 
                 // Anim Object (label inline with the field)
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    label_cell(
+                    widgets::info_label(
                         ui,
-                        "Anim Object",
-                        "Editor ID(s) of any XObject to attach for this position. \
+                        "AnimObjects",
+                        "Editor ID(s) of any AnimObject(s) to attach for this position. \
                          Spaces or commas both work as separators - normalized to commas on save.",
                     );
                     widgets::styled_input(ui, |ui| {
@@ -267,10 +268,10 @@ Custom: choose exactly which pieces to strip with Helmet / Gloves / Boots \
 Only one of Default / Everything / Nothing / Custom applies at a time; picking one \
 clears the others and the Helmet / Gloves / Boots toggles.";
 
-/// Muted one-line summary of this position's race and gender, read-only here (edited in the
-/// Positions panel). Sits above the HKX filename so it's the first thing seen for the tab.
+/// Centred one-line summary of this position, read-only here (edited in the Positions panel):
+/// `Race | Gender | Flag · Flag · Scale`. Sits above the HKX filename.
 fn position_info_card(ui: &mut egui::Ui, info: &PositionInfo) {
-    let muted = colors::text_muted(ui.visuals().dark_mode);
+    let dark = ui.visuals().dark_mode;
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .corner_radius(sizing::SECTION_CARD_RADIUS)
@@ -280,29 +281,61 @@ fn position_info_card(ui: &mut egui::Ui, info: &PositionInfo) {
         ))
         .show(ui, |ui| {
             widgets::assert_fill_width(ui);
-            ui.label(
-                RichText::new(format!("{} \u{2022} {}", info.race, sex_label(&info.sex)))
-                    .color(muted),
-            );
+            let job = position_info_text(ui, info, dark);
+            ui.vertical_centered(|ui| ui.label(job));
         });
 }
 
-/// `Male`, `Female`, `Futa`, or a `/`-joined combination of whichever are enabled.
-fn sex_label(sex: &scene_builder_core::definitions::Sex) -> String {
-    let mut parts = Vec::new();
-    if sex.male {
-        parts.push("Male");
+fn position_info_text(ui: &egui::Ui, info: &PositionInfo, dark: bool) -> egui::text::LayoutJob {
+    let palette = colors::palette(dark);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let mut job = egui::text::LayoutJob::default();
+    let mut push = |text: &str, color: egui::Color32| {
+        job.append(text, 0.0, egui::TextFormat::simple(font.clone(), color));
+    };
+
+    push(&info.race, palette.text_muted);
+    push("  |  ", palette.border);
+
+    let genders = [
+        (info.sex.male, "Male", palette.tag_group.tag_pose.accent),
+        (
+            info.sex.female,
+            "Female",
+            palette.tag_group.tag_foreplay.accent,
+        ),
+        (info.sex.futa, "Futa", palette.tag_group.tag_context.accent),
+    ];
+    let mut any_gender = false;
+    for (_, label, color) in genders.into_iter().filter(|g| g.0) {
+        if any_gender {
+            push(" / ", palette.text_muted);
+        }
+        push(label, color.gamma_multiply(0.85));
+        any_gender = true;
     }
-    if sex.female {
-        parts.push("Female");
+    if !any_gender {
+        push("None", palette.text_muted);
     }
-    if sex.futa {
-        parts.push("Futa");
+
+    let mut extras: Vec<String> = [
+        (info.submissive, "Submissive"),
+        (info.vampire, "Vampire"),
+        (info.dead, "Unconscious"),
+    ]
+    .into_iter()
+    .filter(|f| f.0)
+    .map(|f| f.1.to_string())
+    .collect();
+    if (info.scale - 1.0).abs() > 0.001 {
+        extras.push(((info.scale * 100.0).round() / 100.0).to_string());
     }
-    if parts.is_empty() {
-        return "None".to_string();
+    if !extras.is_empty() {
+        push("  |  ", palette.border);
+        push(&extras.join("  \u{00B7}  "), palette.text_muted);
     }
-    parts.join(" / ")
+
+    job
 }
 
 /// Bold heading label, same size as the other inside-card headings (e.g. Stage Tags).
@@ -370,26 +403,6 @@ pub(super) fn section_box(
             add(ui);
         });
     clear_clicked
-}
-
-/// Fixed-width label cell so inline fields line up. Hover shows `tip`.
-pub(super) fn label_cell(ui: &mut egui::Ui, text: &str, tip: &str) {
-    cell(ui, sizing::FORM_LABEL_W, |ui| {
-        widgets::info_label(ui, text, tip);
-    });
-}
-
-/// Fixed-width, vertically centred cell for inline rows.
-fn cell(ui: &mut egui::Ui, w: f32, add: impl FnOnce(&mut egui::Ui)) {
-    let h = ui.spacing().interact_size.y;
-    ui.allocate_ui_with_layout(
-        egui::vec2(w, h),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.set_min_width(w);
-            add(ui);
-        },
-    );
 }
 
 // ─── Private Helpers ──────────────────────────────────────────────

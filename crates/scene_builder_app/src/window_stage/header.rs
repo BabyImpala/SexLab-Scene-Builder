@@ -146,7 +146,7 @@ fn row_label(ui: &mut egui::Ui, text: &str, tip: &str, required: bool) {
 }
 
 /// Top row of the editor: Navigation Text (doubles as the stage name) on the left, Fixed Length
-/// on the right, each in its own half. (Sound (SLAL) lives at the top of the SLAL Compatibility
+/// on the right, each in its own half. ("Sound" lives at the top of the SLAL Compatibility
 /// section; Stage Tags is its own full-width card underneath.)
 pub(crate) fn stage_fields(ui: &mut egui::Ui, state: &mut StageEditorState) {
     widgets::columns_with_gap(ui, sizing::COL_PAIR_GAP, |cols| {
@@ -228,13 +228,12 @@ fn length_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
 
 pub(crate) fn sound_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
     ui.horizontal(|ui| {
-        row_label(
+        widgets::info_label(
             ui,
-            "Sound (SLAL)",
+            "Sound",
             "Classic SLAL sound category for this stage (not used by \
              SLSB/.slr). First non-empty stage sets the animation \
              default; differing stages become per-stage overrides.",
-            false,
         );
         // "Unset" (no value at all) and "None" (the literal SLAL sound category meaning
         // "explicitly no sound") are different things, pinned to the top; everything else
