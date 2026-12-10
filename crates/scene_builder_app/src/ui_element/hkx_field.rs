@@ -8,8 +8,6 @@ use crate::ui_element::widgets;
 use crate::window_stage::hkx_preview::index::HkxIndex;
 use egui::RichText;
 
-const SUGGESTION_LIMIT: usize = 8;
-
 /// What happened on this frame's draw of the field, beyond the text edit itself.
 pub(crate) struct HkxFieldResponse {
     /// The "browse for file" icon button was clicked; the caller owns the actual
@@ -123,7 +121,7 @@ pub(crate) fn hkx_filename_field(
         return HkxFieldResponse { pick_clicked };
     }
 
-    let suggestions = index.suggest(stem, SUGGESTION_LIMIT);
+    let suggestions = index.suggest(stem);
     if suggestions.is_empty() {
         ui.memory_mut(|m| m.close_popup());
         return HkxFieldResponse { pick_clicked };
@@ -136,10 +134,11 @@ pub(crate) fn hkx_filename_field(
         egui::PopupCloseBehavior::CloseOnClickOutside,
         |ui| {
             ui.set_min_width(field_resp.rect.width().max(180.0));
+            let row_h = ui.spacing().interact_size.y;
             egui::ScrollArea::vertical()
                 .max_height(sizing::HKX_SUGGEST_MAX_H)
-                .show(ui, |ui| {
-                    for s in &suggestions {
+                .show_rows(ui, row_h, suggestions.len(), |ui, range| {
+                    for s in &suggestions[range] {
                         if ui.selectable_label(false, format!("{s}.hkx")).clicked() {
                             *stem = s.clone();
                             ui.memory_mut(|m| m.close_popup());
