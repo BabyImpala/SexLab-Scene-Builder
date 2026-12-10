@@ -216,7 +216,7 @@ pub const NODE_NAME_TEXT_MARGIN: f32 = 24.0; // Horizontal margin subtracted fro
 // ─── Panels & Layout Spacing ────────────────────────────────────────
 pub const STATUS_BAR_SPACING: f32 = 6.0; // Status bar spacing before the label.
 pub const PANEL_STROKE: f32 = 1.0; // Panel stroke width.
-pub const SCREEN_W_FALLBACK: f32 = 400.0; // Fallback screen width used when ctx.screen_rect() is tiny.
+pub const SCREEN_W_FALLBACK: f32 = 400.0; // Fallback screen width used when ctx.content_rect() is tiny.
 pub const MIN_INNER_DIM: f32 = 200.0; // Minimum inner width/height when no scene is selected.
 
 pub const NO_SCENE_CENTER_FRACTION: f32 = 0.4; // Vertical centering fraction for the "no scene" placeholder.

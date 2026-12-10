@@ -27,7 +27,7 @@ impl SceneBuilderApp {
         let header_resp = ui
             .interact(
                 header_rect,
-                ui.id().with("scene_positions_header"),
+                ui.scope_id().with("scene_positions_header"),
                 egui::Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -245,7 +245,7 @@ impl SceneBuilderApp {
                                     let card_rect = card.response.rect;
                                     let hovered = ui.rect_contains_pointer(card_rect);
                                     let t = ui.ctx().animate_bool_with_time(
-                                        egui::Id::new(("scene_position_hover", idx)),
+                                        egui::Id::unique(("scene_position_hover", idx)),
                                         hovered,
                                         sizing::POS_HOVER_ANIM_SECS,
                                     );
@@ -273,7 +273,7 @@ impl SceneBuilderApp {
                                             };
                                             let resp = ui.interact(
                                                 hit,
-                                                egui::Id::new(("scene_position_delete", idx)),
+                                                egui::Id::unique(("scene_position_delete", idx)),
                                                 sense,
                                             );
                                             let hot = resp.hovered() && !editor_open;

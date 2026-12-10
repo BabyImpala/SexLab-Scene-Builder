@@ -72,7 +72,6 @@ pub struct Palette {
     pub hint_text: Color32,
     pub hyperlink: Color32,
     pub faint_bg: Color32,
-    pub code_bg: Color32,
     pub window_shadow: Color32,
 
     pub sex_flag_chip: SexFlagChipColors,

@@ -17,7 +17,7 @@ pub(crate) struct HkxFieldResponse {
 
 /// Key under which the field's measured outer height is stored between frames.
 fn height_key() -> egui::Id {
-    egui::Id::new("hkx_field_outer_height")
+    egui::Id::unique("hkx_field_outer_height")
 }
 
 pub(crate) fn field_height(ui: &egui::Ui) -> f32 {
@@ -80,7 +80,7 @@ pub(crate) fn hkx_filename_field(
                 let field_w = (ui.available_width() - reserve - 8.0).max(20.0);
                 let out = egui::TextEdit::singleline(stem)
                     .id(id)
-                    .frame(false)
+                    .frame(egui::Frame::NONE)
                     .hint_text(widgets::hint_text(ui, "Choose HKX..."))
                     .desired_width(field_w)
                     .show(ui);
@@ -112,41 +112,70 @@ pub(crate) fn hkx_filename_field(
 
     let popup_id = id.with("suggest");
     if field_resp.gained_focus() || field_resp.changed() {
-        ui.memory_mut(|m| m.open_popup(popup_id));
+        egui::Popup::open_id(ui.ctx(), popup_id);
     }
     // Checked via memory rather than `field_resp.has_focus()`: clicking a suggestion
     // below makes the field surrender focus on this very frame (the click lands
     // outside it), so gating on focus here would drop that same click.
-    if !ui.memory(|m| m.is_popup_open(popup_id)) {
+    if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
         return HkxFieldResponse { pick_clicked };
     }
 
     let suggestions = index.suggest(stem);
     if suggestions.is_empty() {
-        ui.memory_mut(|m| m.close_popup());
+        egui::Popup::close_id(ui.ctx(), popup_id);
         return HkxFieldResponse { pick_clicked };
     }
 
-    egui::popup_below_widget(
-        ui,
-        popup_id,
-        &field_resp,
-        egui::PopupCloseBehavior::CloseOnClickOutside,
-        |ui| {
-            ui.set_min_width(field_resp.rect.width().max(180.0));
+    // Dropdown placement: open directly below the field when there's room, otherwise
+    // directly above, and cap the list height to the space actually available.
+    let screen = ui.ctx().content_rect();
+    let field_rect = field_resp.rect;
+    let margin = 8.0;
+    let space_below = (screen.bottom() - field_rect.bottom() - margin).max(0.0);
+    let space_above = (field_rect.top() - screen.top() - margin).max(0.0);
+    let list_h_wanted = sizing::HKX_SUGGEST_MAX_H.min(
+        suggestions.len() as f32 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y)
+            + 8.0,
+    );
+    let below = space_below >= list_h_wanted.min(160.0) || space_below >= space_above;
+    let (align, avail_h) = if below {
+        (egui::RectAlign::BOTTOM_START, space_below)
+    } else {
+        (egui::RectAlign::TOP_START, space_above)
+    };
+    // Frame padding eats a little of the height too.
+    let max_list_h = (avail_h - 12.0).clamp(40.0, sizing::HKX_SUGGEST_MAX_H);
+
+    egui::Popup::from_response(&field_resp)
+        .id(popup_id)
+        // egui >= 0.32 auto-closes memory-tracked popups on any frame that doesn't call
+        // `keep_popup_open`; `open_memory(None)` does that for us each frame.
+        .open_memory(None)
+        .align(align)
+        .align_alternatives(&[])
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            // Exactly the field's width (not just a minimum) so the popup doesn't resize
+            // with the visible rows' text, which made the scrollbar drift sideways.
+            ui.set_width(field_rect.width().max(180.0));
             let row_h = ui.spacing().interact_size.y;
             egui::ScrollArea::vertical()
-                .max_height(sizing::HKX_SUGGEST_MAX_H)
+                .max_height(max_list_h)
+                .auto_shrink([false, true])
                 .show_rows(ui, row_h, suggestions.len(), |ui, range| {
-                    for s in &suggestions[range] {
-                        if ui.selectable_label(false, format!("{s}.hkx")).clicked() {
-                            *stem = s.clone();
-                            ui.memory_mut(|m| m.close_popup());
+                    // Justified layout: rows fill the width and keep their text left-aligned.
+                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        for s in &suggestions[range] {
+                            if ui.selectable_label(false, format!("{s}.hkx")).clicked() {
+                                *stem = s.clone();
+                                egui::Popup::close_id(ui.ctx(), popup_id);
+                            }
                         }
-                    }
+                    });
                 });
-        },
-    );
+        });
 
     HkxFieldResponse { pick_clicked }
 }

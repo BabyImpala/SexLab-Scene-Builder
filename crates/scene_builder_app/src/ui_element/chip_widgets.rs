@@ -288,11 +288,10 @@ fn paint_chip_shell(
 
 /// Used anywhere a chip needs to size itself to fit its label.
 fn measure_text_width(ui: &egui::Ui, text: &str, font: &FontId) -> f32 {
-    ui.fonts(|f| {
-        f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
-            .size()
-            .x
-    })
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+        .size()
+        .x
 }
 
 /// Shorten `tag` with a trailing "…" so it fits within `max_width`.

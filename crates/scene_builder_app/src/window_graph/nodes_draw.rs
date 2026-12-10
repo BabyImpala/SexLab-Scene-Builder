@@ -130,14 +130,15 @@ pub(crate) fn draw_graph_node(
         draw_node_status_icon(painter, *kind, icon_rect, *color);
         if let Some(p) = ui.ctx().pointer_hover_pos() {
             if icon_rect.expand(2.0).contains(p) {
-                egui::show_tooltip_at_pointer(
-                    ui.ctx(),
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
                     ui.layer_id(),
-                    egui::Id::new(("node_status_tip", stage.id.0.as_str(), *tip)),
-                    |ui| {
-                        ui.label(*tip);
-                    },
-                );
+                    egui::Id::unique(("node_status_tip", stage.id.0.as_str(), *tip)),
+                    egui::PopupAnchor::Pointer,
+                )
+                .show(|ui| {
+                    ui.label(*tip);
+                });
             }
         }
         icon_x = icon_rect.right() + 6.0 * z.clamp(0.5, 1.2);

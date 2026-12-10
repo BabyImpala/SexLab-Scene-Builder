@@ -1,14 +1,34 @@
 //! egui Style and Visuals configuration and apply-ing for the theme.
 
 use super::colors;
+use super::theme::{self, ThemePref};
 use super::sizing;
 use crate::app_prefs::constants;
 use egui::style::WidgetVisuals;
 use egui::{Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, Style, TextStyle, Visuals};
 
-// Apply the theme style to the given egui context.
-pub(crate) fn apply_styling(ctx: &egui::Context, dark: bool) {
-    ctx.set_style(style(dark));
+// Apply the theme to the given egui context.
+//
+// egui keeps one `Style` per theme (dark and light) and picks the active one from its own
+// theme preference. Both slots are styled here so the active one is always fully themed, and
+// egui itself decides which slot is active, so the app never needs its own dark/light flag.
+pub(crate) fn apply_styling(ctx: &egui::Context, pref: ThemePref) {
+    ctx.set_style_of(egui::Theme::Dark, style(true));
+    ctx.set_style_of(egui::Theme::Light, style(false));
+
+    let fallback = if theme::system_is_dark() {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    };
+    ctx.options_mut(|o| o.fallback_theme = fallback);
+
+    let preference = match pref {
+        ThemePref::System => egui::ThemePreference::System,
+        ThemePref::Light => egui::ThemePreference::Light,
+        ThemePref::Dark => egui::ThemePreference::Dark,
+    };
+    ctx.set_theme(preference);
 }
 
 /// Build the full [`egui::Style`] for the given mode (spacing, interaction, text styles).
@@ -69,7 +89,6 @@ fn visuals(dark: bool) -> Visuals {
     v.panel_fill = p.panel_bg;
     v.extreme_bg_color = p.shell_bg;
     v.faint_bg_color = p.faint_bg;
-    v.code_bg_color = p.code_bg;
     v.window_stroke = Stroke::new(1.0_f32, p.border);
     v.window_corner_radius = CornerRadius::same(sizing::WIDGET_RADIUS);
     v.menu_corner_radius = CornerRadius::same(sizing::WIDGET_RADIUS);

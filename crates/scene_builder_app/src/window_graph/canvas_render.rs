@@ -416,7 +416,7 @@ pub(crate) fn render_graph_canvas_ui(
         let mut picked: Option<GraphAction> = None;
         let mut close = false;
         let mut remove_links = false;
-        let popup = egui::Area::new(egui::Id::new("stage_node_ctx"))
+        let popup = egui::Area::new(egui::Id::unique("stage_node_ctx"))
             .order(egui::Order::Foreground)
             .fixed_pos(pos)
             .constrain(true)

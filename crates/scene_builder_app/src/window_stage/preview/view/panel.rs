@@ -24,12 +24,12 @@ pub(crate) fn show(ui: &mut Ui, sh: &Shared) -> bool {
         let mut st = sh.state.lock().unwrap();
         sync(sh, &mut st, ui.ctx());
         advance(ui.ctx(), &mut st);
-        egui::TopBottomPanel::bottom("hkx_preview_controls")
+        egui::Panel::bottom("hkx_preview_controls")
             .frame(egui::Frame::NONE)
-            .show_inside(ui, |ui| change_skeleton = controls(ui, &mut st));
+            .show(ui, |ui| change_skeleton = controls(ui, &mut st));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show_inside(ui, |ui| draw::canvas(ui, &mut st));
+            .show(ui, |ui| draw::canvas(ui, &mut st));
     }
     if change_skeleton {
         spawn_skeleton_dialog(sh.clone(), ui.ctx().clone());

@@ -24,7 +24,7 @@ impl SceneBuilderApp {
         let header_resp = ui
             .interact(
                 header_rect,
-                ui.id().with("left_panel_header"),
+                ui.scope_id().with("left_panel_header"),
                 egui::Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -112,14 +112,14 @@ impl SceneBuilderApp {
                             resp.context_menu(|ui| {
                                 if ui.button("Edit").clicked() {
                                     to_select = Some(id.clone());
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                                 if ui
                                     .button(RichText::new("Delete").color(colors::BTN_DANGER))
                                     .clicked()
                                 {
                                     to_delete = Some(id.clone());
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             });
                         });

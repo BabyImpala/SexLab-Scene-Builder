@@ -31,7 +31,7 @@ impl SceneBuilderApp {
         let header_resp = ui
             .interact(
                 header_rect,
-                ui.id().with("scene_tags_header"),
+                ui.scope_id().with("scene_tags_header"),
                 egui::Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);

@@ -14,8 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 scene_builder_core = { path = "../scene_builder_core" }
-eframe = { version = "0.31", default-features = true, features = ["default_fonts", "glow"] }
-egui = "0.31"
+eframe = { version = "0.38", default-features = true, features = ["default_fonts", "glow"] }
+egui = "0.38"
 rfd = "0.15"
 open = "5"
 dirs = "6"

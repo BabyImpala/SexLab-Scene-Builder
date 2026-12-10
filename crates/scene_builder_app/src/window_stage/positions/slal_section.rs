@@ -145,16 +145,17 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
 /// Width of the widest of `texts` in the body font, rounded up so the label never wraps.
 fn label_width(ui: &egui::Ui, texts: &[&str]) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let w = ui.fonts(|f| {
-        texts
-            .iter()
-            .map(|t| {
-                f.layout_no_wrap((*t).to_owned(), font.clone(), egui::Color32::WHITE)
-                    .size()
-                    .x
-            })
-            .fold(0.0_f32, f32::max)
-    });
+
+    let w = texts
+        .iter()
+        .map(|t| {
+            ui.painter()
+                .layout_no_wrap((*t).to_owned(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+
     w.ceil() + 1.0
 }
 

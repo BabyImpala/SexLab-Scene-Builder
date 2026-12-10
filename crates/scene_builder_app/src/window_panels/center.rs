@@ -56,7 +56,7 @@ impl SceneBuilderApp {
                     ui.add_space(sizing::DIRTY_ICON_SPACING);
                     let mut name = scene.name.clone();
                     let name_edit = egui::TextEdit::singleline(&mut name)
-                        .frame(false)
+                        .frame(egui::Frame::NONE)
                         .char_limit(constants::SCENE_NAME_CHAR_LIMIT)
                         .hint_text("Scene Name")
                         .font(egui::FontId::proportional(sizing::SCENE_NAME_FONT_SIZE))

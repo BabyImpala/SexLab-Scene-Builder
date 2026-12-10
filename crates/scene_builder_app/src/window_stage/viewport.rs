@@ -138,10 +138,11 @@ impl SceneBuilderApp {
                 .with_resizable(false)
                 .with_maximize_button(false)
                 .with_always_on_top(),
-            move |ctx, _class| {
+            move |ui, _class| {
                 // `show_viewport_deferred` hands the callback `Deferred` (a real
                 // separate OS window) or `Embedded` (fallback). Both need content
                 // drawn — there is nothing to gate on here.
+                let ctx = ui.ctx().clone();
                 if close_signal.load(Ordering::Relaxed) {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                     return;
@@ -160,8 +161,8 @@ impl SceneBuilderApp {
                     ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(size));
                     ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
                 }
-                preview_side_panel(ctx, &mut b, preview.as_ref());
-                egui::CentralPanel::default().show(ctx, |ui| {
+                preview_side_panel(ui, &mut b, preview.as_ref());
+                egui::CentralPanel::default().show(ui, |ui| {
                     // Destructure through a single deref of the MutexGuard so each
                     // field below is a plain `&mut T`.
                     let StageEditorBridge {
@@ -265,14 +266,15 @@ impl SceneBuilderApp {
 }
 
 /// Right-docked HKX preview: a slim rail when collapsed, the live panel when expanded.
-fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<&Shared>) {
-    let dark = ctx.style().visuals.dark_mode;
+fn preview_side_panel(ui: &mut egui::Ui, b: &mut StageEditorBridge, preview: Option<&Shared>) {
+    let ctx = ui.ctx().clone();
+    let dark = ctx.global_style().visuals.dark_mode;
     let gap = sizing::STAGE_EDITOR_PANEL_GAP as i8;
     // The panel itself paints the window background (so the inset gap is not left unpainted);
     // the visible card is a nested frame inset like the form (top/bottom/right).
     let outer = || {
         egui::Frame::new()
-            .fill(ctx.style().visuals.panel_fill)
+            .fill(ctx.global_style().visuals.panel_fill)
             .inner_margin(egui::Margin {
                 left: 0,
                 right: gap,
@@ -281,7 +283,7 @@ fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<
             })
     };
     let card = |margin: i8| {
-        egui::Frame::side_top_panel(&ctx.style())
+        egui::Frame::side_top_panel(&ctx.global_style())
             .fill(colors::panel_bg(dark))
             .stroke(egui::Stroke::new(
                 sizing::PANEL_STROKE,
@@ -291,12 +293,12 @@ fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<
     };
     match preview.filter(|_| b.preview_open) {
         Some(sh) => {
-            let collapse = egui::SidePanel::right("stage_hkx_preview")
+            let collapse = egui::Panel::right("stage_hkx_preview")
                 .resizable(false)
-                .exact_width(sizing::stage_editor_preview_w())
+                .exact_size(sizing::stage_editor_preview_w())
                 .frame(outer())
                 .show_separator_line(false)
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     card(sizing::PANEL_MARGIN)
                         .show(ui, |ui| {
                             ui.set_min_size(ui.available_size());
@@ -310,12 +312,12 @@ fn preview_side_panel(ctx: &Context, b: &mut StageEditorBridge, preview: Option<
             }
         }
         None => {
-            let expand = egui::SidePanel::right("stage_hkx_rail")
+            let expand = egui::Panel::right("stage_hkx_rail")
                 .resizable(false)
-                .exact_width(sizing::stage_editor_rail_w())
+                .exact_size(sizing::stage_editor_rail_w())
                 .frame(outer())
                 .show_separator_line(false)
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     card(3)
                         .show(ui, |ui| {
                             ui.set_min_size(ui.available_size());

@@ -34,7 +34,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
     if let Some(data) = sans_data {
         fonts
             .font_data
-            .insert("slsb_sans".into(), egui::FontData::from_owned(data).into());
+            .insert("slsb_sans".into(), egui::FontData::from_owned(strip_embedded_bitmaps(data)).into());
         fonts
             .families
             .entry(FontFamily::Proportional)
@@ -44,7 +44,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
     if let Some(data) = load_first_font(&mono_candidates) {
         fonts
             .font_data
-            .insert("slsb_mono".into(), egui::FontData::from_owned(data).into());
+            .insert("slsb_mono".into(), egui::FontData::from_owned(strip_embedded_bitmaps(data)).into());
         fonts
             .families
             .entry(FontFamily::Monospace)
@@ -65,7 +65,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
     if let Some(data) = load_first_font(&symbol_candidates) {
         fonts.font_data.insert(
             "slsb_symbols".into(),
-            egui::FontData::from_owned(data).into(),
+            egui::FontData::from_owned(strip_embedded_bitmaps(data)).into(),
         );
         prepend_after_primary(
             fonts.families.entry(FontFamily::Proportional).or_default(),
@@ -80,6 +80,121 @@ pub fn configure_fonts(ctx: &egui::Context) {
     }
 
     ctx.set_fonts(fonts);
+}
+
+/// Remove the embedded-bitmap tables (`EBDT`, `EBLC`, `EBSC`) from a font file.
+///
+/// Classic UI fonts (Tahoma, Verdana, ...) ship monochrome bitmap strikes for small sizes.
+/// egui 0.38 classifies any glyph that has a bitmap strike as a *colour* glyph and draws it
+/// untinted, so every label comes out white no matter which colour was requested. The vector
+/// outlines are all the app needs, so the bitmap tables are dropped before egui sees the font.
+/// Returns the bytes unchanged if there is nothing to strip or the file is not a plain sfnt.
+fn strip_embedded_bitmaps(data: Vec<u8>) -> Vec<u8> {
+    strip_sfnt_tables(&data, &[*b"EBDT", *b"EBLC", *b"EBSC"]).unwrap_or(data)
+}
+
+/// Rebuild an sfnt (`.ttf` / `.otf`) without the given tables. `None` means "leave as is".
+fn strip_sfnt_tables(data: &[u8], drop: &[[u8; 4]]) -> Option<Vec<u8>> {
+    let magic: [u8; 4] = data.get(0..4)?.try_into().ok()?;
+    if magic != [0, 1, 0, 0] && &magic != b"true" && &magic != b"OTTO" {
+        return None; // not a plain sfnt (e.g. a .ttc collection)
+    }
+    let num_tables = usize::from(u16::from_be_bytes(data.get(4..6)?.try_into().ok()?));
+
+    let mut kept: Vec<([u8; 4], [u8; 4], &[u8])> = Vec::with_capacity(num_tables);
+    let mut found = false;
+    for i in 0..num_tables {
+        let rec = data.get(12 + i * 16..12 + (i + 1) * 16)?;
+        let tag: [u8; 4] = rec[0..4].try_into().ok()?;
+        let checksum: [u8; 4] = rec[4..8].try_into().ok()?;
+        let offset = u32::from_be_bytes(rec[8..12].try_into().ok()?) as usize;
+        let length = u32::from_be_bytes(rec[12..16].try_into().ok()?) as usize;
+        if drop.contains(&tag) {
+            found = true;
+            continue;
+        }
+        let body = data.get(offset..offset.checked_add(length)?)?;
+        kept.push((tag, checksum, body));
+    }
+    if !found || kept.is_empty() {
+        return None;
+    }
+
+    let n = kept.len();
+    let mut pow = 1usize;
+    let mut entry_selector = 0u16;
+    while pow * 2 <= n {
+        pow *= 2;
+        entry_selector += 1;
+    }
+    let search_range = (pow * 16) as u16;
+    let range_shift = ((n * 16) as u16).wrapping_sub(search_range);
+
+    let mut out = Vec::with_capacity(data.len());
+    out.extend_from_slice(&magic);
+    out.extend_from_slice(&(n as u16).to_be_bytes());
+    out.extend_from_slice(&search_range.to_be_bytes());
+    out.extend_from_slice(&entry_selector.to_be_bytes());
+    out.extend_from_slice(&range_shift.to_be_bytes());
+
+    // Table directory (entries stay in their original, tag-sorted order), then the padded bodies.
+    let mut offset = 12 + n * 16;
+    for (tag, checksum, body) in &kept {
+        out.extend_from_slice(tag);
+        out.extend_from_slice(checksum);
+        out.extend_from_slice(&(offset as u32).to_be_bytes());
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        offset += (body.len() + 3) & !3;
+    }
+    for (_, _, body) in &kept {
+        out.extend_from_slice(body);
+        out.resize(out.len() + (4 - body.len() % 4) % 4, 0);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_sfnt_tables;
+
+    /// Minimal sfnt with the given (tag, body) tables.
+    fn sfnt(tables: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+        let n = tables.len();
+        let mut out = vec![0, 1, 0, 0];
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+        out.extend_from_slice(&[0; 6]);
+        let mut offset = 12 + n * 16;
+        for (tag, body) in tables {
+            out.extend_from_slice(*tag);
+            out.extend_from_slice(&[0; 4]);
+            out.extend_from_slice(&(offset as u32).to_be_bytes());
+            out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            offset += (body.len() + 3) & !3;
+        }
+        for (_, body) in tables {
+            out.extend_from_slice(body);
+            out.resize(out.len() + (4 - body.len() % 4) % 4, 0);
+        }
+        out
+    }
+
+    #[test]
+    fn drops_bitmap_tables_and_keeps_the_rest() {
+        let font = sfnt(&[(b"EBDT", &[1u8, 2, 3][..]), (b"cmap", &[9u8, 8, 7, 6, 5][..]), (b"glyf", &[4u8; 8][..])]);
+        let out = strip_sfnt_tables(&font, &[*b"EBDT"]).expect("should strip");
+        let expected = sfnt(&[(b"cmap", &[9u8, 8, 7, 6, 5][..]), (b"glyf", &[4u8; 8][..])]);
+        assert_eq!(out.len(), expected.len());
+        assert_eq!(&out[4..6], &2u16.to_be_bytes());
+        assert!(!out.windows(4).any(|w| w == b"EBDT"));
+        assert_eq!(&out[out.len() - 16..], &[9, 8, 7, 6, 5, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4]);
+    }
+
+    #[test]
+    fn leaves_fonts_without_bitmap_tables_alone() {
+        let font = sfnt(&[(b"cmap", &[1u8, 2, 3, 4][..]), (b"glyf", &[5u8; 4][..])]);
+        assert!(strip_sfnt_tables(&font, &[*b"EBDT"]).is_none());
+        assert!(strip_sfnt_tables(b"ttcf....", &[*b"EBDT"]).is_none());
+    }
 }
 
 /// Put `fallback` just after the custom primary face so Latin stays Tahoma

@@ -76,7 +76,7 @@ pub(crate) fn render_position_form(
                         }
                         let resp = hkx_field::hkx_filename_field(
                             ui,
-                            ui.id().with(("hkx_field", tab, 0usize)),
+                            ui.scope_id().with(("hkx_field", tab, 0usize)),
                             &mut pos.event[0],
                             hkx_index,
                         );
@@ -104,7 +104,7 @@ pub(crate) fn render_position_form(
                             }
                             let resp = hkx_field::hkx_filename_field(
                                 ui,
-                                ui.id().with(("hkx_field", tab, i)),
+                                ui.scope_id().with(("hkx_field", tab, i)),
                                 &mut pos.event[i],
                                 hkx_index,
                             );

@@ -9,22 +9,16 @@ pub enum ThemePref {
 }
 
 impl ThemePref {
-    pub fn is_dark(self) -> bool {
-        match self {
-            ThemePref::Light => false,
-            ThemePref::Dark => true,
-            ThemePref::System => system_is_dark_cached(),
-        }
-    }
-
+    /// Hand the choice to egui. `System` lets egui follow the OS theme itself.
     pub fn apply_theme(self, ctx: &egui::Context) {
-        super::visual_style::apply_styling(ctx, self.is_dark());
+        super::visual_style::apply_styling(ctx, self);
     }
 }
 
 // ─── Private Helpers ──────────────────────────────────────────────
 
-fn system_is_dark_cached() -> bool {
+/// OS dark-mode guess. Used only as egui's fallback when winit has not reported a theme yet.
+pub fn system_is_dark() -> bool {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 

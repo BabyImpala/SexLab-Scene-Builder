@@ -6,57 +6,57 @@ use scene_builder_core::package::ExportKind;
 
 impl SceneBuilderApp {
     pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui, ctx: &Context) {
-        egui::menu::bar(ui, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
                 if ui.add(Button::new("New").shortcut_text("Ctrl+N")).clicked() {
                     self.request_if_clean(PendingAction::New);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(Button::new("Open…").shortcut_text("Ctrl+O"))
                     .clicked()
                 {
                     self.request_if_clean(PendingAction::Open);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(Button::new("Save").shortcut_text("Ctrl+S"))
                     .clicked()
                 {
                     self.save_project(false);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(Button::new("Save As…").shortcut_text("Ctrl+Shift+S"))
                     .clicked()
                 {
                     self.save_project(true);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Import SLAL…").clicked() {
                     self.request_if_clean(PendingAction::ImportSLAL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Import Offset…").clicked() {
                     self.spawn_offset_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Export SLSB…").clicked() {
                     self.request_export(ExportKind::SLSB);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Export SLAL…").clicked() {
                     self.request_export(ExportKind::SLAL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(Button::new("Export Both…").shortcut_text("Ctrl+B"))
                     .clicked()
                 {
                     self.request_export(ExportKind::Both);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Quit").clicked() {
@@ -66,13 +66,13 @@ impl SceneBuilderApp {
                     } else {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("Tools", |ui| {
                 if ui.button("Enrich FNIS…").clicked() {
                     self.spawn_enrich_fnis();
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("View", |ui| {
@@ -89,7 +89,7 @@ impl SceneBuilderApp {
                             self.prefs.theme = pref;
                             pref.apply_theme(ctx);
                             self.prefs.save();
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 });
@@ -100,7 +100,7 @@ impl SceneBuilderApp {
                     .clicked()
                 {
                     self.show_reset_confirm = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 #[cfg(windows)]
                 {
@@ -124,28 +124,28 @@ impl SceneBuilderApp {
             ui.menu_button("Help", |ui| {
                 if ui.button("Wiki").clicked() {
                     let _ = open::that(constants::WIKI_URL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("About").clicked() {
                     self.show_about = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Discord").clicked() {
                     let _ = open::that(constants::DISCORD_URL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Patreon").clicked() {
                     let _ = open::that(constants::PATREON_URL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Ko-Fi (Scrab)").clicked() {
                     let _ = open::that(constants::KOFI_URL);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Ko-Fi (Miss Corruption)").clicked() {
                     let _ = open::that(constants::KOFI_MISS_URL);
-                    ui.close_menu();
+                    ui.close();
                 }
             });
         });

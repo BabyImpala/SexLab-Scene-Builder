@@ -72,7 +72,7 @@ impl Toasts {
         ));
 
         let mut dismiss: Option<usize> = None;
-        egui::Area::new(egui::Id::new("toast_stack"))
+        egui::Area::new(egui::Id::unique("toast_stack"))
             .anchor(egui::Align2::LEFT_BOTTOM, sizing::TOAST_ANCHOR)
             .order(egui::Order::Foreground)
             .interactable(true)

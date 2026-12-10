@@ -88,14 +88,15 @@ pub(crate) fn draw_node_header_buttons(
         if over {
             painter.rect_filled(btn_rect, 4.0, Color32::from_rgba_unmultiplied(0, 0, 0, 20));
             let tip_text: std::borrow::Cow<'static, str> = std::borrow::Cow::Borrowed(*tip);
-            egui::show_tooltip_at_pointer(
-                ui.ctx(),
+            egui::Tooltip::always_open(
+                ui.ctx().clone(),
                 ui.layer_id(),
-                egui::Id::new(("node_btn_tip", stage.id.0.as_str(), *tip)),
-                |ui| {
-                    ui.label(tip_text.as_ref());
-                },
-            );
+                egui::Id::unique(("node_btn_tip", stage.id.0.as_str(), *tip)),
+                egui::PopupAnchor::Pointer,
+            )
+            .show(|ui| {
+                ui.label(tip_text.as_ref());
+            });
         }
         match btn {
             NodeHeaderButton::Root => {

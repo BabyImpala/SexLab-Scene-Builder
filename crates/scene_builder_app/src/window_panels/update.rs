@@ -1,5 +1,5 @@
 use eframe::App;
-use egui::{Context, Key, KeyboardShortcut, Modifiers};
+use egui::{Key, KeyboardShortcut, Modifiers};
 
 use crate::app_main::app_base::PendingAction;
 use crate::app_main::app_base::SceneBuilderApp;
@@ -9,7 +9,9 @@ use crate::ui_element::panel_collapse;
 use scene_builder_core::package::ExportKind;
 
 impl App for SceneBuilderApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         self.poll_channels(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -48,15 +50,15 @@ impl App for SceneBuilderApp {
         }
 
         // ---- Menu bar ----
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
+        egui::Panel::top("menu").show(ui, |ui| {
             self.menu_bar(ui, ctx);
         });
 
         // ---- Status bar ----
         if !self.status_bar_dismissed {
-            egui::TopBottomPanel::bottom("status")
+            egui::Panel::bottom("status")
                 .resizable(false)
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(&self.status);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -75,32 +77,32 @@ impl App for SceneBuilderApp {
         }
 
         // ---- Left sidebar (collapsible) ----
-        let dark = self.prefs.theme.is_dark();
+        let dark = ctx.theme() == egui::Theme::Dark;
         let panel_stroke = egui::Stroke::new(sizing::PANEL_STROKE, colors::border(dark));
-        self.auto_collapse_panels(ctx.screen_rect().size());
-        let screen_w = ctx.screen_rect().width().max(sizing::SCREEN_W_FALLBACK);
+        self.auto_collapse_panels(ctx.content_rect().size());
+        let screen_w = ctx.content_rect().width().max(sizing::SCREEN_W_FALLBACK);
         let left_range = sizing::left_sidebar_range(screen_w);
-        let left_frame = egui::Frame::side_top_panel(&ctx.style())
+        let left_frame = egui::Frame::side_top_panel(&ctx.global_style())
             .fill(colors::panel_bg(dark))
             .stroke(panel_stroke)
             .inner_margin(egui::Margin::same(sizing::PANEL_MARGIN));
         let left_open = ctx.animate_bool_with_time(
-            egui::Id::new("left_panel_open"),
+            egui::Id::unique("left_panel_open"),
             !self.prefs.left_panel_collapsed,
             sizing::PANEL_ANIM_SECS,
         );
         if left_open <= 0.0 {
             let mut expand = false;
-            egui::SidePanel::left("left_rail")
+            egui::Panel::left("left_rail")
                 .resizable(false)
-                .exact_width(sizing::RAIL_THICKNESS)
+                .exact_size(sizing::RAIL_THICKNESS)
                 .frame(
-                    egui::Frame::side_top_panel(&ctx.style())
+                    egui::Frame::side_top_panel(&ctx.global_style())
                         .fill(colors::panel_bg(dark))
                         .stroke(panel_stroke)
                         .inner_margin(egui::Margin::same(3)),
                 )
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     expand = panel_collapse::left_rail(ui, "Project & Scenes");
                 });
             if expand {
@@ -118,23 +120,23 @@ impl App for SceneBuilderApp {
                 sizing::RAIL_THICKNESS..=full_w,
                 sizing::ease_out_cubic(left_open),
             );
-            egui::SidePanel::left("left")
+            egui::Panel::left("left")
                 .resizable(false)
-                .exact_width(w)
+                .exact_size(w)
                 .frame(left_frame)
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     let inner_w =
                         full_w - f32::from(sizing::PANEL_MARGIN) * 2.0 - sizing::PANEL_STROKE * 2.0;
                     let full = egui::vec2(inner_w, ui.available_height());
                     sizing::reveal_child(ui, full, |ui| self.left_panel(ui));
                 });
         } else {
-            let left_resp = egui::SidePanel::left("left")
+            let left_resp = egui::Panel::left("left")
                 .resizable(true)
-                .default_width(left_range.clamp(self.prefs.left_panel_width))
-                .width_range(left_range.drag_range())
+                .default_size(left_range.clamp(self.prefs.left_panel_width))
+                .size_range(left_range.drag_range())
                 .frame(left_frame)
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     self.left_panel(ui);
                 });
             let w = left_resp.response.rect.width();
@@ -153,30 +155,30 @@ impl App for SceneBuilderApp {
         // ---- Central region (bottom positions panel, right tags/furniture panel, center canvas) ----
         egui::CentralPanel::default()
             .frame(
-                egui::Frame::central_panel(&ctx.style())
+                egui::Frame::central_panel(&ctx.global_style())
                     .fill(colors::shell_bg(dark))
                     .inner_margin(egui::Margin::same(sizing::CENTRAL_MARGIN)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 if self.selected_scene.is_some() {
                     let inner_w = ui.available_width().max(sizing::MIN_INNER_DIM);
 
-                    let panel_frame = egui::Frame::side_top_panel(&ctx.style())
+                    let panel_frame = egui::Frame::side_top_panel(&ctx.global_style())
                         .fill(colors::panel_bg(dark))
                         .stroke(panel_stroke)
                         .inner_margin(egui::Margin::same(sizing::PANEL_MARGIN));
-                    let rail_frame_bottom = egui::Frame::side_top_panel(&ctx.style())
+                    let rail_frame_bottom = egui::Frame::side_top_panel(&ctx.global_style())
                         .fill(colors::panel_bg(dark))
                         .stroke(panel_stroke)
                         .inner_margin(egui::Margin::symmetric(6, 3));
-                    let rail_frame_right = egui::Frame::side_top_panel(&ctx.style())
+                    let rail_frame_right = egui::Frame::side_top_panel(&ctx.global_style())
                         .fill(colors::panel_bg(dark))
                         .stroke(panel_stroke)
                         .inner_margin(egui::Margin::same(3));
 
                     // Bottom: Scene Positions panel (drag its top edge to resize or collapse)
                     let bottom_open = ctx.animate_bool_with_time(
-                        egui::Id::new("scene_positions_open"),
+                        egui::Id::unique("scene_positions_open"),
                         !self.prefs.bottom_panel_collapsed,
                         sizing::PANEL_ANIM_SECS,
                     );
@@ -187,11 +189,11 @@ impl App for SceneBuilderApp {
                             .and_then(|id| self.package.get_scene(id))
                             .map_or(0, |s| s.positions.len());
                         let mut expand = false;
-                        egui::TopBottomPanel::bottom("scene_positions_rail")
+                        egui::Panel::bottom("scene_positions_rail")
                             .resizable(false)
-                            .exact_height(sizing::RAIL_THICKNESS)
+                            .exact_size(sizing::RAIL_THICKNESS)
                             .frame(rail_frame_bottom)
-                            .show_inside(ui, |ui| {
+                            .show(ui, |ui| {
                                 expand = panel_collapse::bottom_rail(ui, "Scene Positions", count);
                             });
                         if expand {
@@ -213,11 +215,11 @@ impl App for SceneBuilderApp {
                                 sizing::RAIL_THICKNESS..=full_h,
                                 sizing::ease_out_cubic(bottom_open),
                             );
-                            egui::TopBottomPanel::bottom("scene_positions_panel")
+                            egui::Panel::bottom("scene_positions_panel")
                                 .resizable(false)
-                                .exact_height(h)
+                                .exact_size(h)
                                 .frame(panel_frame.clone())
-                                .show_inside(ui, |ui| {
+                                .show(ui, |ui| {
                                     let inner_h = full_h
                                         - f32::from(sizing::PANEL_MARGIN) * 2.0
                                         - sizing::PANEL_STROKE * 2.0;
@@ -225,12 +227,12 @@ impl App for SceneBuilderApp {
                                     sizing::reveal_child(ui, full, |ui| self.positions_panel(ui));
                                 });
                         } else {
-                            let bottom_resp = egui::TopBottomPanel::bottom("scene_positions_panel")
+                            let bottom_resp = egui::Panel::bottom("scene_positions_panel")
                                 .resizable(true)
-                                .default_height(bottom_range.clamp(self.prefs.bottom_panel_height))
-                                .height_range(bottom_range.drag_range())
+                                .default_size(bottom_range.clamp(self.prefs.bottom_panel_height))
+                                .size_range(bottom_range.drag_range())
                                 .frame(panel_frame.clone())
-                                .show_inside(ui, |ui| {
+                                .show(ui, |ui| {
                                     // Pinned so the content can never make the panel grow by itself.
                                     sizing::pinned_child(ui, "scene_positions_body", |ui| {
                                         self.positions_panel(ui);
@@ -254,18 +256,18 @@ impl App for SceneBuilderApp {
 
                     // Right: Tags + Furniture panel (collapsible)
                     let right_open = ctx.animate_bool_with_time(
-                        egui::Id::new("tags_furniture_open"),
+                        egui::Id::unique("tags_furniture_open"),
                         !self.prefs.right_panel_collapsed,
                         sizing::PANEL_ANIM_SECS,
                     );
                     let right_range = sizing::right_sidebar_range(inner_w);
                     if right_open <= 0.0 {
                         let mut expand = false;
-                        egui::SidePanel::right("tags_furniture_rail")
+                        egui::Panel::right("tags_furniture_rail")
                             .resizable(false)
-                            .exact_width(sizing::RAIL_THICKNESS)
+                            .exact_size(sizing::RAIL_THICKNESS)
                             .frame(rail_frame_right)
-                            .show_inside(ui, |ui| {
+                            .show(ui, |ui| {
                                 expand = panel_collapse::right_rail(ui, "Tags & Furniture");
                             });
                         if expand {
@@ -281,11 +283,11 @@ impl App for SceneBuilderApp {
                             sizing::RAIL_THICKNESS..=full_w,
                             sizing::ease_out_cubic(right_open),
                         );
-                        egui::SidePanel::right("tags_furniture_panel")
+                        egui::Panel::right("tags_furniture_panel")
                             .resizable(false)
-                            .exact_width(w)
+                            .exact_size(w)
                             .frame(panel_frame.clone())
-                            .show_inside(ui, |ui| {
+                            .show(ui, |ui| {
                                 let inner_w = full_w
                                     - f32::from(sizing::PANEL_MARGIN) * 2.0
                                     - sizing::PANEL_STROKE * 2.0;
@@ -293,12 +295,12 @@ impl App for SceneBuilderApp {
                                 sizing::reveal_child(ui, full, |ui| self.right_panel_body(ui));
                             });
                     } else {
-                        let tags_panel = egui::SidePanel::right("tags_furniture_panel")
+                        let tags_panel = egui::Panel::right("tags_furniture_panel")
                             .resizable(true)
-                            .default_width(right_range.clamp(self.prefs.right_panel_width))
-                            .width_range(right_range.drag_range())
+                            .default_size(right_range.clamp(self.prefs.right_panel_width))
+                            .size_range(right_range.drag_range())
                             .frame(panel_frame.clone())
-                            .show_inside(ui, |ui| {
+                            .show(ui, |ui| {
                                 self.right_panel_body(ui);
                             });
                         let right_w = tags_panel.response.rect.width();
@@ -323,7 +325,7 @@ impl App for SceneBuilderApp {
                         egui::Frame::new()
                             .inner_margin(egui::Margin::same(sizing::GRAPH_CANVAS_MARGIN)),
                     )
-                    .show_inside(ui, |ui| {
+                    .show(ui, |ui| {
                         sizing::clamp_ui_to_available(ui);
                         self.center_panel(ui);
                     });
@@ -349,13 +351,13 @@ impl SceneBuilderApp {
             let w = ui.available_width().max(0.0);
             sizing::clamp_ui_to_available(ui);
 
-            egui::TopBottomPanel::bottom("furniture_section")
+            egui::Panel::bottom("furniture_section")
                 .resizable(false)
                 .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(
                     sizing::FURNITURE_MARGIN_H,
                     sizing::FURNITURE_MARGIN_V,
                 )))
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     self.furniture_panel_content(ui, w);
                 });
 

@@ -24,7 +24,6 @@ pub fn palette() -> Palette {
         hint_text: Color32::from_gray(115),
         hyperlink: Color32::from_rgb(0x8b, 0xb8, 0xe8),
         faint_bg: Color32::from_rgb(0x1a, 0x1a, 0x1a),
-        code_bg: Color32::from_rgb(0x1f, 0x1f, 0x1f),
         window_shadow: Color32::from_black_alpha(120),
 
         sex_flag_chip: SexFlagChipColors {

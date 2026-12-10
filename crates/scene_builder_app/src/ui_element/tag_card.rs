@@ -182,7 +182,7 @@ fn draw_tags_card(
 
             // The flyout itself, anchored just below the button.
             if state.flyout_open {
-                let area_id = egui::Id::new((id_salt, "tag_flyout"));
+                let area_id = egui::Id::unique((id_salt, "tag_flyout"));
                 // Track the sidebar width exactly (no upper cap) so the flyout grows with it.
                 let flyout_outer_w = panel_w.max(sizing::TAG_FLYOUT_MIN_W);
                 let popup_frame = egui::Frame::popup(ui.style());
@@ -349,7 +349,7 @@ fn draw_tags_card(
                                         chip.context_menu(|ui| {
                                             if ui.button("Delete tag").clicked() {
                                                 delete_custom = Some(tag.clone());
-                                                ui.close_menu();
+                                                ui.close();
                                             }
                                         });
                                     }
