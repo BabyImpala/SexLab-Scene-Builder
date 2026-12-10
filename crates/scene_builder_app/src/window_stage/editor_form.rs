@@ -7,6 +7,7 @@ use crate::ui_element::widgets;
 
 use super::editor_states::{StageEditorAction, StageEditorState};
 use super::header;
+use super::hkx_preview::index::HkxIndex;
 use super::positions::{positions_section, slal_section};
 use super::stage_tag_card;
 use super::validation;
@@ -19,6 +20,7 @@ pub(crate) fn editor_form(
     state: &mut StageEditorState,
     custom_tags: &mut Vec<String>,
     custom_position_tags: &mut Vec<String>,
+    hkx_index: &HkxIndex,
 ) -> StageEditorAction {
     let mut action = StageEditorAction::None;
     let mut pick_request: Option<StageEditorAction> = None;
@@ -96,6 +98,7 @@ pub(crate) fn editor_form(
                                 ui,
                                 state,
                                 custom_position_tags,
+                                hkx_index,
                             );
                         },
                     );

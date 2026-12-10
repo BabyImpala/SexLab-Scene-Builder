@@ -119,6 +119,11 @@ pub const TEXT_CURSOR_STROKE: f32 = 2.0; // Text cursor stroke width.
 pub const TEXT_EDIT_MARGIN_X: i8 = 6; // Text-edit field inner margin (x, y).
 pub const TEXT_EDIT_MARGIN_Y: i8 = 4;
 
+pub const HKX_BADGE_W: f32 = 28.0; // Width reserved for the muted/green/red ".HKX" indicator glued to the field's right edge.
+pub const HKX_BADGE_GAP: f32 = 4.0; // Gap either side of the separator between the typed text and the ".HKX" indicator.
+pub const HKX_SEPARATOR_W: f32 = 7.0; // Width allocated to the vertical separator between the text field and the ".HKX" indicator.
+pub const HKX_SUGGEST_MAX_H: f32 = 160.0; // Max height of the hkx-name autocomplete dropdown before it scrolls.
+
 // ─── Text Sizes & Typography ──────────────────────────────────────
 pub const TEXT_SIZE_SMALL: f32 = 10.5; // Small text size.
 pub const TEXT_SIZE_BODY: f32 = 12.5; // Body text size.

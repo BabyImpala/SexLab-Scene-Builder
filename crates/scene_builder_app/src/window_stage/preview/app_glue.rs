@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use egui::Context;
+use egui::{Context, ViewportId};
 
 use crate::app_main::app_base::SceneBuilderApp;
 
@@ -13,21 +13,29 @@ use super::state::{HkxPreview, PreviewState, Shared};
 use super::viewport_id::repaint_hook;
 
 impl SceneBuilderApp {
+    /// Scan every remembered HKX root into `hkx_index`, once per app run. Called as soon as a
+    /// stage editor is open (so filename fields get live existence/autocomplete right away),
+    /// not only when the HKX preview panel itself is expanded.
+    pub(crate) fn ensure_hkx_roots_scanned(&mut self, ctx: &Context, viewport: ViewportId) {
+        if std::mem::replace(&mut self.hkx_roots_scanned, true) {
+            return;
+        }
+        for root in &self.prefs.hkx_roots {
+            let dir = PathBuf::from(root);
+            if dir.is_dir() {
+                self.hkx_index
+                    .add_dir(&dir, true, repaint_hook(ctx, viewport));
+            }
+        }
+    }
+
     /// Expand the preview panel of the open stage editor, creating the preview on first use.
     /// `tab`/`event_idx` is the position and event the user asked about.
     pub(crate) fn open_hkx_preview(&mut self, ctx: &Context, tab: usize, event_idx: usize) {
         let Some(viewport) = self.stage_editor_viewport_id else {
             return;
         };
-        if !std::mem::replace(&mut self.hkx_roots_scanned, true) {
-            for root in &self.prefs.hkx_roots {
-                let dir = PathBuf::from(root);
-                if dir.is_dir() {
-                    self.hkx_index
-                        .add_dir(&dir, true, repaint_hook(ctx, viewport));
-                }
-            }
-        }
+        self.ensure_hkx_roots_scanned(ctx, viewport);
         {
             let mut snap = self.stage_snapshot.lock().unwrap();
             if let Some(bridge) = &self.stage_editor_bridge {

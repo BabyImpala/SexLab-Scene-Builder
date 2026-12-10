@@ -53,6 +53,44 @@ impl HkxIndex {
         g.get(&k).cloned()
     }
 
+    /// Up to `limit` known stems (original on-disk casing) whose name contains `query`,
+    /// closest (prefix) matches first, then by length. Empty `query` returns nothing.
+    pub fn suggest(&self, query: &str, limit: usize) -> Vec<String> {
+        let q = key(query);
+        if q.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let Ok(g) = self.files.lock() else {
+            return Vec::new();
+        };
+        let mut starts: Vec<String> = Vec::new();
+        let mut contains: Vec<String> = Vec::new();
+        for (k, path) in g.iter() {
+            if k == &q {
+                continue;
+            }
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(k.as_str())
+                .to_string();
+            if k.starts_with(&q) {
+                starts.push(name);
+            } else if k.contains(&q) {
+                contains.push(name);
+            }
+        }
+        let by_len_then_name = |a: &String, b: &String| a.len().cmp(&b.len()).then_with(|| a.cmp(b));
+        starts.sort_by(by_len_then_name);
+        contains.sort_by(by_len_then_name);
+        starts.truncate(limit);
+        if starts.len() < limit {
+            contains.truncate(limit - starts.len());
+            starts.extend(contains);
+        }
+        starts
+    }
+
     /// Use exactly this file for its own stem.
     pub fn add_file(&self, path: &Path) {
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {

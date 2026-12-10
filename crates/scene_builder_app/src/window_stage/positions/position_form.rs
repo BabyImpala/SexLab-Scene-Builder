@@ -1,7 +1,9 @@
 use super::super::editor_states::StageEditorAction;
+use super::super::hkx_preview::index::HkxIndex;
 use crate::app_prefs::constants;
 use crate::ui_base::{colors, sizing};
 use crate::ui_element::chip_widgets;
+use crate::ui_element::hkx_field;
 use crate::ui_element::tag_card;
 use crate::ui_element::widgets;
 use egui::RichText;
@@ -16,6 +18,7 @@ pub(crate) fn render_position_form(
     custom_pos_tags: &mut Vec<String>,
     tag_state: &mut tag_card::TagCardState,
     custom_changed: &mut bool,
+    hkx_index: &HkxIndex,
 ) -> Option<StageEditorAction> {
     let mut pick_request = None;
     widgets::assert_fill_width(ui);
@@ -46,82 +49,95 @@ pub(crate) fn render_position_form(
                 position_info_card(ui, info);
                 ui.add_space(sizing::FORM_ROW_GAP);
 
-                // HKX filename(s)
+                // HKX filename(s). Row 0 carries the "+" (add event) button at its far
+                // right; every row carries its own pick-file icon, built into the field.
                 ensure_event0(pos);
                 ui.horizontal(|ui| {
-                    label_cell(ui, "HKX Filename", "The actual animation behavior file on disk for this event. Pick it by \
-                         importing a .hkx file - the filename is taken directly from the \
-                         file you choose and can't be typed in by hand.");
-                    let mut shown = if pos.event[0].is_empty() {
-                        String::new()
-                    } else {
-                        format!("{}.hkx", pos.event[0])
-                    };
-                    // Button pinned to the right edge; the filename field takes the rest.
+                    // Row as tall as the field so the buttons and the field centre together.
+                    ui.set_height(hkx_field::field_height(ui));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Choose\u{2026}").clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new("+")
+                                    .min_size(egui::vec2(0.0, hkx_field::field_height(ui))),
+                            )
+                            .on_hover_text(
+                                "Chain several .hkx files in this stage for this position. \
+                                Only the first event is called by SLP+; the rest follow it \
+                                automatically through Havok, so the stage plays them back to \
+                                back as one animation.\n\n\
+                                SLSB only: every file gets its own line in the FNIS list. SLAL \
+                                export keeps just the first file, since SLAL has no per-stage \
+                                chaining.",
+                            )
+                            .clicked()
+                        {
+                            pos.event.push(String::new());
+                        }
+                        let resp = hkx_field::hkx_filename_field(
+                            ui,
+                            ui.id().with(("hkx_field", tab, 0usize)),
+                            &mut pos.event[0],
+                            hkx_index,
+                        );
+                        if resp.pick_clicked {
                             pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: 0 });
                         }
-                        ui.add_enabled(
-                            false,
-                            egui::TextEdit::singleline(&mut shown)
-                                .hint_text(widgets::hint_text(ui, "(no file chosen)"))
-                                .desired_width(ui.available_width()),
-                        );
                     });
                 });
 
                 let mut remove_at: Option<usize> = None;
                 for i in 1..pos.event.len() {
                     ui.horizontal(|ui| {
-                        ui.label("+");
-                        let mut shown = if pos.event[i].is_empty() {
-                            String::new()
-                        } else {
-                            format!("{}.hkx", pos.event[i])
-                        };
+                        ui.set_height(hkx_field::field_height(ui));
+                        ui.label("+"); // marks this as a chained event, not the add-event button
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("\u{2715}").clicked() {
+                            if ui
+                                .add(
+                                    egui::Button::new("\u{2715}")
+                                        .small()
+                                        .min_size(egui::vec2(0.0, hkx_field::field_height(ui))),
+                                )
+                                .clicked()
+                            {
                                 remove_at = Some(i);
                             }
-                            if ui.button("Choose\u{2026}").clicked() {
-                                pick_request = Some(StageEditorAction::PickHkx { tab, event_idx: i });
-                            }
-                            ui.add_enabled(
-                                false,
-                                egui::TextEdit::singleline(&mut shown)
-                                    .hint_text(widgets::hint_text(ui, "(no file chosen)"))
-                                    .desired_width(ui.available_width()),
+                            let resp = hkx_field::hkx_filename_field(
+                                ui,
+                                ui.id().with(("hkx_field", tab, i)),
+                                &mut pos.event[i],
+                                hkx_index,
                             );
+                            if resp.pick_clicked {
+                                pick_request =
+                                    Some(StageEditorAction::PickHkx { tab, event_idx: i });
+                            }
                         });
                     });
                 }
                 if let Some(i) = remove_at {
                     pos.event.remove(i);
                 }
-                if ui
-                    .button("Add event")
-                    .on_hover_text(
-                        "Chain several .hkx files in this stage for this position. \
-                        Only the first event is called by SLP+; the rest follow it automatically \
-                        through Havok, so the stage plays them back to back as one animation.\n\n\
-                        SLSB only: every file gets its own line in the FNIS list. SLAL export \
-                        keeps just the first file, since SLAL has no per-stage chaining.",
-                    )
-                    .clicked()
-                {
-                    pos.event.push(String::new());
-                }
 
                 // Anim Object (label inline with the field)
                 ui.horizontal(|ui| {
-                    label_cell(ui, "Anim Object", "Editor ID(s) of any XObject to attach for this position. \
-                         Spaces or commas both work as separators - normalized to commas on save.");
+                    label_cell(
+                        ui,
+                        "Anim Object",
+                        "Editor ID(s) of any XObject to attach for this position. \
+                         Spaces or commas both work as separators - normalized to commas on save.",
+                    );
                     widgets::styled_input(ui, |ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut pos.anim_obj)
-                                .hint_text(widgets::hint_text(ui, "Editor ID(s), space or comma separated"))
-                                .margin(egui::Margin::symmetric(sizing::TEXT_EDIT_MARGIN_X, sizing::TEXT_EDIT_MARGIN_Y))
+                                .hint_text(widgets::hint_text(
+                                    ui,
+                                    "Editor ID(s), space or comma separated",
+                                ))
+                                .margin(egui::Margin::symmetric(
+                                    sizing::TEXT_EDIT_MARGIN_X,
+                                    sizing::TEXT_EDIT_MARGIN_Y,
+                                ))
                                 .desired_width(ui.available_width()),
                         );
                     });
@@ -137,18 +153,21 @@ pub(crate) fn render_position_form(
 
                 // Offset: its own bordered section, same slider style as the furniture offsets
                 section_box(ui, "Offset", None, false, None, |ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(
-                        sizing::FURN_OFFSET_GRID_SPACING.0,
-                        sizing::FORM_ROW_GAP,
-                    );
+                    ui.spacing_mut().item_spacing =
+                        egui::vec2(sizing::FURN_OFFSET_GRID_SPACING.0, sizing::FORM_ROW_GAP);
                     let offset = &mut pos.offset;
                     let r = constants::FURNITURE_OFFSET_RANGE;
-                    let offset_field = |ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>, clamp: bool| {
+                    let offset_field = |ui: &mut egui::Ui,
+                                        label: &str,
+                                        value: &mut f32,
+                                        range: std::ops::RangeInclusive<f32>,
+                                        clamp: bool| {
                         ui.horizontal(|ui| {
                             ui.label(label);
-                            let reserve = sizing::FURN_OFFSET_VALUE_BOX_W + ui.spacing().item_spacing.x;
-                            ui.spacing_mut().slider_width =
-                                (ui.available_width() - reserve).max(sizing::FURN_OFFSET_SLIDER_MIN_W);
+                            let reserve =
+                                sizing::FURN_OFFSET_VALUE_BOX_W + ui.spacing().item_spacing.x;
+                            ui.spacing_mut().slider_width = (ui.available_width() - reserve)
+                                .max(sizing::FURN_OFFSET_SLIDER_MIN_W);
                             let mut slider = egui::Slider::new(value, range).fixed_decimals(1);
                             if !clamp {
                                 slider = slider.clamping(egui::SliderClamping::Never);
@@ -157,7 +176,11 @@ pub(crate) fn render_position_form(
                         });
                     };
                     // Rotation is stored as 0..360 but edited as -180..=180.
-                    let mut rot = if offset.r > 180.0 { offset.r - 360.0 } else { offset.r };
+                    let mut rot = if offset.r > 180.0 {
+                        offset.r - 360.0
+                    } else {
+                        offset.r
+                    };
                     let mut rot_changed = false;
                     ui.columns(2, |cols| {
                         offset_field(&mut cols[0], "X", &mut offset.x, -r..=r, false);
@@ -198,9 +221,11 @@ pub(crate) fn render_position_form(
                 let clear_tags = section_box(
                     ui,
                     "Position Tags",
-                    Some("This participant's role in this position (e.g. penetrating vs. \
+                    Some(
+                        "This participant's role in this position (e.g. penetrating vs. \
                           penetrated). Official InterType tags and your own custom tags \
-                          are managed through the tag picker below."),
+                          are managed through the tag picker below.",
+                    ),
                     false,
                     Some(!pos.tags.is_empty()),
                     |ui| {
@@ -255,7 +280,10 @@ fn position_info_card(ui: &mut egui::Ui, info: &PositionInfo) {
         ))
         .show(ui, |ui| {
             widgets::assert_fill_width(ui);
-            ui.label(RichText::new(format!("{} \u{2022} {}", info.race, sex_label(&info.sex))).color(muted));
+            ui.label(
+                RichText::new(format!("{} \u{2022} {}", info.race, sex_label(&info.sex)))
+                    .color(muted),
+            );
         });
 }
 

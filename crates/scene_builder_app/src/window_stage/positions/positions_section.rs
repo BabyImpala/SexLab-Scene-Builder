@@ -1,4 +1,5 @@
 use super::super::editor_states::{StageEditorAction, StageEditorState};
+use super::super::hkx_preview::index::HkxIndex;
 use crate::ui_base::colors;
 use crate::ui_base::sizing;
 use crate::ui_element::tag_card;
@@ -9,6 +10,7 @@ pub(crate) fn render_positions_section(
     ui: &mut egui::Ui,
     state: &mut StageEditorState,
     custom_pos_tags: &mut Vec<String>,
+    hkx_index: &HkxIndex,
 ) -> Option<StageEditorAction> {
     tabbed_positions(ui, state, |ui, state, tab| {
         // Ensure we have a tag card state for this tab.
@@ -28,6 +30,7 @@ pub(crate) fn render_positions_section(
             custom_pos_tags,
             &mut state.position_tag_states[tab],
             &mut custom_changed,
+            hkx_index,
         );
         if custom_changed {
             state.custom_pos_tags_changed = true;

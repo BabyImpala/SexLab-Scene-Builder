@@ -74,6 +74,7 @@ impl SceneBuilderApp {
         self.stage_editor = Some(editor.clone());
         let vp_id = ViewportId::from_hash_of(("stage_editor", stage_id.0.as_str()));
         self.stage_editor_viewport_id = Some(vp_id);
+        self.ensure_hkx_roots_scanned(ctx, vp_id);
         self.stage_editor_close_signal = Some(Arc::new(AtomicBool::new(false)));
         self.stage_editor_bridge = Some(Arc::new(Mutex::new(StageEditorBridge {
             editor,
@@ -120,6 +121,7 @@ impl SceneBuilderApp {
             .clone();
         let snapshot = self.stage_snapshot.clone();
         let preview = self.hkx_preview_shared();
+        let hkx_index = self.hkx_index.clone();
         let preview_open_now = bridge.lock().unwrap().preview_open;
         let size = sizing::stage_editor_window_size(preview_open_now);
         ctx.show_viewport_deferred(
@@ -165,8 +167,13 @@ impl SceneBuilderApp {
                         pending_action,
                         ..
                     } = &mut *b;
-                    let action =
-                        editor_form::editor_form(ui, editor, custom_tags, custom_position_tags);
+                    let action = editor_form::editor_form(
+                        ui,
+                        editor,
+                        custom_tags,
+                        custom_position_tags,
+                        &hkx_index,
+                    );
                     if action != StageEditorAction::None {
                         *pending_action = Some(action);
                     }
