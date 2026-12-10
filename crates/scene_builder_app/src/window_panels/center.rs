@@ -161,6 +161,7 @@ impl SceneBuilderApp {
             GraphAction::CloneStageTo(id) => {
                 self.clone_to = Some(id);
                 self.clone_to_search.clear();
+                self.reset_clone_to_state();
             }
             GraphAction::ClearCanvas => {
                 self.confirm_clear_canvas = true;

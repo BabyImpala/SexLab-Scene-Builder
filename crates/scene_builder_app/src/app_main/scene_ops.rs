@@ -259,38 +259,12 @@ impl SceneBuilderApp {
             let Some(target) = self.package.get_scene_mut(to_scene) else {
                 return;
             };
-            if !target.stages.is_empty() && target.positions.len() != stage.positions.len() {
-                let msg = format!(
-                    "\"{}\" expects {} positions, the stage has {}.",
-                    target.name,
-                    target.positions.len(),
-                    stage.positions.len()
-                );
+            if let Err(msg) = insert_stage_clone(target, stage) {
                 self.toasts
                     .push(ctx, ToastKind::Error, "Clone failed", &msg);
                 return;
             }
-            let mut copy = stage;
-            copy.id = NanoID::new_nanoid();
-            let idx = target.stages.len();
-            let prev_last_id = target.stages.last().map(|s| s.id.clone());
-            nodes_layout::ensure_graph_node(target, &copy.id, idx);
-            if target.stages.is_empty() {
-                target.root = copy.id.clone();
-                target.positions = copy
-                    .positions
-                    .iter()
-                    .map(|p| p.extract_position_info())
-                    .collect();
-            } else if let Some(prev_id) = prev_last_id {
-                if let Some(node) = target.graph.get_mut(&prev_id) {
-                    if !node.dest.contains(&copy.id) {
-                        node.dest.push(copy.id.clone());
-                    }
-                }
-            }
             target_name = target.name.clone();
-            target.stages.push(copy);
         }
         self.mark_dirty();
         self.toasts.push(
@@ -300,4 +274,126 @@ impl SceneBuilderApp {
             &format!("Added to \"{target_name}\"."),
         );
     }
+
+    /// Forget any half-finished "Clone to…" project selection (dropdown choice, loaded
+    /// target pack, in-flight load).
+    pub(crate) fn reset_clone_to_state(&mut self) {
+        self.clone_to_pack = None;
+        self.clone_to_loaded = None;
+        self.clone_to_loading = None;
+    }
+
+    /// Start loading SLAL pack `idx` (from `slal_candidates`) in the background so its scenes
+    /// can be listed as clone targets. The result is polled by the "Clone to…" dialog.
+    pub(crate) fn start_clone_target_load(&mut self, idx: usize) {
+        let Some((path, _)) = self.slal_candidates.get(idx).cloned() else {
+            return;
+        };
+        self.clone_to_pack = Some(idx);
+        self.clone_to_loaded = None;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.clone_to_loading = Some((idx, rx));
+        std::thread::spawn(move || {
+            let _ = tx.send(scene_builder_core::package::project::Package::import_slal_pack_enriched(
+                path, None,
+            ));
+        });
+    }
+
+    /// Clone a stage into a scene of *another* pack (`pack_idx`, already loaded by
+    /// [`Self::start_clone_target_load`]). That pack then becomes the working package (marked
+    /// as modified), exactly as if it had been picked in the sidebar's pack switcher. The
+    /// dialog only offers this while the current pack has no unsaved changes.
+    pub(crate) fn clone_stage_to_other_pack(
+        &mut self,
+        ctx: &Context,
+        stage_id: &NanoID,
+        from_scene: &NanoID,
+        pack_idx: usize,
+        to_scene: &NanoID,
+    ) {
+        let Some((idx, mut pack)) = self.clone_to_loaded.take() else {
+            return;
+        };
+        if idx != pack_idx {
+            return;
+        }
+        let Some(stage) = self
+            .package
+            .get_scene(from_scene)
+            .and_then(|s| s.get_stage(stage_id))
+            .cloned()
+        else {
+            self.toasts.push(
+                ctx,
+                ToastKind::Error,
+                "Clone failed",
+                "The source stage no longer exists.",
+            );
+            return;
+        };
+        let target_name;
+        {
+            let Some(target) = pack.get_scene_mut(to_scene) else {
+                return;
+            };
+            if let Err(msg) = insert_stage_clone(target, stage) {
+                self.toasts
+                    .push(ctx, ToastKind::Error, "Clone failed", &msg);
+                self.clone_to_loaded = Some((idx, pack));
+                return;
+            }
+            target_name = target.name.clone();
+        }
+        let pack_name = self
+            .slal_candidates
+            .get(idx)
+            .map(|(_, n)| n.clone())
+            .unwrap_or_else(|| pack.pack_name.clone());
+        self.package = pack;
+        self.slal_candidate_idx = idx;
+        self.close_stage_editor();
+        self.select_scene(to_scene.clone());
+        self.mark_dirty();
+        self.toasts.push(
+            ctx,
+            ToastKind::Success,
+            "Stage cloned",
+            &format!("Added to \"{target_name}\" in \"{pack_name}\", which is now open."),
+        );
+    }
+}
+
+/// Append a copy of `stage` (fresh id) to `target`, linking it after the scene's last stage.
+/// Fails when the scene already has stages and expects a different number of positions.
+fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<(), String> {
+    if !target.stages.is_empty() && target.positions.len() != stage.positions.len() {
+        return Err(format!(
+            "\"{}\" expects {} positions, the stage has {}.",
+            target.name,
+            target.positions.len(),
+            stage.positions.len()
+        ));
+    }
+    let mut copy = stage;
+    copy.id = NanoID::new_nanoid();
+    let idx = target.stages.len();
+    let prev_last_id = target.stages.last().map(|s| s.id.clone());
+    nodes_layout::ensure_graph_node(target, &copy.id, idx);
+    if target.stages.is_empty() {
+        target.root = copy.id.clone();
+        target.positions = copy
+            .positions
+            .iter()
+            .map(|p| p.extract_position_info())
+            .collect();
+    } else if let Some(prev_id) = prev_last_id {
+        if let Some(node) = target.graph.get_mut(&prev_id) {
+            if !node.dest.contains(&copy.id) {
+                node.dest.push(copy.id.clone());
+            }
+        }
+    }
+    target.stages.push(copy);
+    Ok(())
 }

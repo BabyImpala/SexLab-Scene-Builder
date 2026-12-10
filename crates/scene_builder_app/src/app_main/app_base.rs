@@ -104,6 +104,15 @@ pub struct SceneBuilderApp {
     pub(crate) status: String,
     pub(crate) clone_to: Option<NanoID>,
     pub(crate) clone_to_search: String,
+    /// "Clone to…" target project: index into `slal_candidates`, or `None` = current project.
+    pub(crate) clone_to_pack: Option<usize>,
+    /// Target project's package once loaded (scenes listed as clone targets).
+    pub(crate) clone_to_loaded: Option<(usize, scene_builder_core::package::project::Package)>,
+    /// In-flight background load of the target project.
+    pub(crate) clone_to_loading: Option<(
+        usize,
+        std::sync::mpsc::Receiver<Result<scene_builder_core::package::project::Package, String>>,
+    )>,
     pub(crate) confirm_clear_canvas: bool,
     pub(crate) confirm_delete_scene: Option<NanoID>,
     pub(crate) confirm_delete_position: Option<(NanoID, usize)>,
@@ -167,6 +176,9 @@ impl SceneBuilderApp {
             status: String::new(),
             clone_to: None,
             clone_to_search: String::new(),
+            clone_to_pack: None,
+            clone_to_loaded: None,
+            clone_to_loading: None,
             confirm_clear_canvas: false,
             confirm_delete_scene: None,
             confirm_delete_position: None,

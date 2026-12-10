@@ -6,6 +6,15 @@ use crate::ui_element::toasts::ToastKind;
 use egui::{Context, RichText};
 use scene_builder_core::definitions::NanoID;
 
+/// Display name for a scene in the clone-target list (falls back to its id when unnamed).
+fn scene_label(id: &NanoID, name: &str) -> String {
+    if name.is_empty() {
+        id.0.clone()
+    } else {
+        name.to_string()
+    }
+}
+
 /// Body of the "required animation clips" tip shown before the first Pandora export.
 fn pandora_clip_warning(ui: &mut egui::Ui, fnis_mod: &str) {
     ui.label(format!(
@@ -291,52 +300,179 @@ impl SceneBuilderApp {
         }
 
         if let Some(stage_id) = self.clone_to.clone() {
+            const CLONE_DIALOG_W: f32 = 320.0;
             let mut close = false;
             let mut target: Option<NanoID> = None;
+            let mut pick_pack: Option<Option<usize>> = None;
+            let mut save_now = false;
+
+            // Collect a finished background load of the chosen project.
+            if let Some((i, rx)) = self.clone_to_loading.take() {
+                match rx.try_recv() {
+                    Ok(Ok(pack)) => self.clone_to_loaded = Some((i, pack)),
+                    Ok(Err(e)) => {
+                        self.clone_to_pack = None;
+                        self.toasts
+                            .push(ctx, ToastKind::Error, "Couldn't open that project", &e);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.clone_to_loading = Some((i, rx));
+                        ctx.request_repaint();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => self.clone_to_pack = None,
+                }
+            }
+
+            // Scenes offered as targets: this project's (minus the source scene) or the
+            // chosen other project's once loaded. `None` while that one is still loading.
+            let entries: Option<Vec<(NanoID, String)>> = {
+                match self.clone_to_pack {
+                    None => Some(
+                        self.package
+                            .scenes
+                            .iter()
+                            .filter(|(id, _)| Some(*id) != self.selected_scene.as_ref())
+                            .map(|(id, sc)| (id.clone(), scene_label(id, &sc.name)))
+                            .collect(),
+                    ),
+                    Some(i) => self
+                        .clone_to_loaded
+                        .as_ref()
+                        .filter(|(li, _)| *li == i)
+                        .map(|(_, pack)| {
+                            pack.scenes
+                                .iter()
+                                .map(|(id, sc)| (id.clone(), scene_label(id, &sc.name)))
+                                .collect()
+                        }),
+                }
+            };
+
+            let dirty = self.dirty;
+            let current_idx = self.slal_candidate_idx;
+            let chosen_idx = self.clone_to_pack.unwrap_or(current_idx);
+            let pack_names: Vec<String> =
+                self.slal_candidates.iter().map(|(_, n)| n.clone()).collect();
+
             egui::Window::new("Clone stage to…")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
+                    // Fixed width so the list (and its scrollbar) always spans the dialog and the
+                    // scrollbar stays on the right edge instead of following the row text.
+                    ui.set_width(CLONE_DIALOG_W);
+
+                    if pack_names.len() > 1 {
+                        ui.label("Project");
+                        egui::ComboBox::from_id_salt("clone_to_project")
+                            .selected_text(pack_names.get(chosen_idx).cloned().unwrap_or_default())
+                            .width(CLONE_DIALOG_W)
+                            .show_ui(ui, |ui| {
+                                for (i, name) in pack_names.iter().enumerate() {
+                                    // Other projects replace the open one, so they need a clean state.
+                                    let enabled = i == current_idx || !dirty;
+                                    let r = ui
+                                        .add_enabled_ui(enabled, |ui| {
+                                            ui.selectable_label(chosen_idx == i, name)
+                                        });
+                                    let clicked = r.inner.clicked() && chosen_idx != i;
+                                    if !enabled {
+                                        r.response.on_disabled_hover_text(
+                                            "Save your changes before cloning into another project",
+                                        );
+                                    }
+                                    if clicked {
+                                        pick_pack = Some((i != current_idx).then_some(i));
+                                    }
+                                }
+                            });
+                        if dirty {
+                            // Why the other projects are greyed out, and the way out of it.
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new("Unsaved changes - save to switch project.")
+                                        .weak()
+                                        .small(),
+                                );
+                                if ui.small_button("Save now").clicked() {
+                                    save_now = true;
+                                }
+                            });
+                        }
+                        ui.add_space(sizing::MODAL_SEARCH_SPACING);
+                    }
+
                     ui.add(
                         egui::TextEdit::singleline(&mut self.clone_to_search)
-                            .hint_text("Search scenes"),
+                            .hint_text("Search scenes")
+                            .desired_width(f32::INFINITY),
                     );
                     ui.add_space(sizing::MODAL_SEARCH_SPACING);
                     let needle = self.clone_to_search.to_lowercase();
-                    egui::ScrollArea::vertical()
-                        .max_height(sizing::MODAL_SCROLL_MAX_H)
-                        .show(ui, |ui| {
-                            for (id, scene) in &self.package.scenes {
-                                if Some(id) == self.selected_scene.as_ref() {
-                                    continue;
-                                }
-                                let name = if scene.name.is_empty() {
-                                    id.0.as_str()
-                                } else {
-                                    scene.name.as_str()
-                                };
-                                if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
-                                    continue;
-                                }
-                                if ui.selectable_label(false, name).clicked() {
-                                    target = Some(id.clone());
-                                }
-                            }
-                        });
+                    match &entries {
+                        None => {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label("Loading project…");
+                            });
+                        }
+                        Some(entries) => {
+                            egui::ScrollArea::vertical()
+                                .max_height(sizing::MODAL_SCROLL_MAX_H)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    // Justified: rows fill the width, text stays left-aligned.
+                                    ui.with_layout(
+                                        egui::Layout::top_down_justified(egui::Align::Min),
+                                        |ui| {
+                                            ui.style_mut().wrap_mode =
+                                                Some(egui::TextWrapMode::Truncate);
+                                            for (id, name) in entries {
+                                                if !needle.is_empty()
+                                                    && !name.to_lowercase().contains(&needle)
+                                                {
+                                                    continue;
+                                                }
+                                                if ui.selectable_label(false, name).clicked() {
+                                                    target = Some(id.clone());
+                                                }
+                                            }
+                                        },
+                                    );
+                                });
+                        }
+                    }
                     ui.add_space(sizing::MODAL_CANCEL_SPACING);
                     if ui.button("Cancel").clicked() {
                         close = true;
                     }
                 });
+
+            if save_now {
+                self.save_project(false);
+            }
+            if let Some(choice) = pick_pack {
+                self.clone_to_search.clear();
+                match choice {
+                    None => self.reset_clone_to_state(),
+                    Some(i) => self.start_clone_target_load(i),
+                }
+            }
             if let Some(to_scene) = target {
                 if let Some(from_scene) = self.selected_scene.clone() {
-                    self.clone_stage_to_scene(ctx, &stage_id, &from_scene, &to_scene);
+                    match self.clone_to_pack {
+                        None => self.clone_stage_to_scene(ctx, &stage_id, &from_scene, &to_scene),
+                        Some(i) => {
+                            self.clone_stage_to_other_pack(ctx, &stage_id, &from_scene, i, &to_scene)
+                        }
+                    }
                 }
                 close = true;
             }
             if close {
                 self.clone_to = None;
+                self.reset_clone_to_state();
             }
         }
 
