@@ -14,6 +14,7 @@ use scene_builder_core::package::project::scene::stage::Stage;
 /// * `painter` - Painter for the graph canvas
 /// * `node_rect` - Screen-space rectangle for the node
 /// * `connect_src` - Whether this node is the source of an active connect-drag
+/// * `unedited` - Copied/inserted stage the user hasn't edited yet (tinted, hover hint)
 ///
 /// # Returns
 /// A vector of (rect, button_type) pairs for clickable header buttons.
@@ -29,6 +30,7 @@ pub(crate) fn draw_graph_node(
     hovered: bool,
     selected: bool,
     _connect_src: bool,
+    unedited: bool,
     zoom: f32,
 ) -> Vec<(Rect, NodeHeaderButton)> {
     let z = zoom;
@@ -36,7 +38,12 @@ pub(crate) fn draw_graph_node(
     let fixed_len = stage.extra.fixed_len;
     let missing_nav = is_branching && stage.extra.nav_text.trim().is_empty();
 
-    let fill = colors::GRAPH_NODE_BG;
+    // Copied / inserted stages keep a distinct fill until the user edits them.
+    let fill = if unedited {
+        colors::GRAPH_NODE_BG_UNEDITED
+    } else {
+        colors::GRAPH_NODE_BG
+    };
 
     // Draw node background with double border
     let border_color = if is_root {
@@ -144,6 +151,25 @@ pub(crate) fn draw_graph_node(
         icon_x = icon_rect.right() + 6.0 * z.clamp(0.5, 1.2);
     }
 
+    // Unedited copy: nudge the user toward editing it. Only over the card body, so it never
+    // competes with the header's status-icon / button tooltips, and not mid-drag.
+    if unedited && hovered && !ui.input(|i| i.pointer.any_down()) {
+        if let Some(p) = ui.ctx().pointer_hover_pos() {
+            if node_rect.contains(p) && p.y > header_bottom {
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    egui::Id::unique(("node_unedited_tip", stage.id.0.as_str())),
+                    egui::PopupAnchor::Pointer,
+                )
+                .show(|ui| {
+                    ui.label("Copied stage \u{2014} not edited yet");
+                    ui.label("Double-click it (or use Edit) to make it your own.");
+                });
+            }
+        }
+    }
+
     // Header buttons (visible on hover)
     let mut buttons: Vec<(Rect, NodeHeaderButton)> = Vec::new();
     if hovered {
@@ -177,7 +203,7 @@ pub(crate) fn draw_graph_node(
 }
 
 /// Node border hit-testing: Returns true if screen-space point `p` is
-/// within a thin band around any edge of the node at world position `pos`.
+/// within the band around any edge of the node at world position `pos`.
 /// This lets connect-drag be started from anywhere on node's boundary.
 pub(crate) fn on_node_border(
     rect: Rect,
@@ -192,9 +218,11 @@ pub(crate) fn on_node_border(
         pos + Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H),
     );
     let node_rect = Rect::from_min_max(tl, br);
-    let band = (10.0 * zoom).clamp(4.0, 18.0);
-    let outer = node_rect.expand(band * 0.5);
-    let inner = node_rect.shrink(band * 0.5);
+    // Biased outward so the grab zone is easy to hit without eating into the card body
+    let outer_w = (12.0 * zoom).clamp(8.0, 24.0);
+    let inner_w = (6.0 * zoom).clamp(4.0, 10.0);
+    let outer = node_rect.expand(outer_w);
+    let inner = node_rect.shrink(inner_w);
     outer.contains(p) && !inner.contains(p)
 }
 

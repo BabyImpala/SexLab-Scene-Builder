@@ -26,7 +26,6 @@ impl SceneBuilderApp {
         };
 
         let mut open_editor: Option<NanoID> = None;
-        let mut add_stage = false;
         let mut store = false;
         let mut rename: Option<String> = None;
         let mut toolbar_action = GraphAction::None;
@@ -104,9 +103,6 @@ impl SceneBuilderApp {
                     {
                         store = true;
                     }
-                    if ui.button("Add Stage").clicked() {
-                        add_stage = true;
-                    }
                     ui.separator();
                 },
             );
@@ -126,8 +122,10 @@ impl SceneBuilderApp {
                 self.mark_dirty();
             }
         }
-        if store {
-            self.store_scene(ui.ctx(), &scene_id);
+        if store && self.store_scene(ui.ctx(), &scene_id) {
+            // "Save Changes" validates the scene and then saves the project, same as File > Save
+            // (a never-saved project gets the Save As dialog).
+            self.save_project(false);
         }
 
         let action = {
@@ -179,10 +177,16 @@ impl SceneBuilderApp {
                     .last_canvas_rect
                     .width();
                 let canvas_w = (canvas_w > sizing::REAL_CANVAS_MIN_W).then_some(canvas_w);
+                // Node positions are view layout, not content: arranging is not an unsaved change.
                 if let Some(scene) = self.package.get_scene_mut(&scene_id) {
                     arrange_all_graph_nodes(scene, canvas_w);
-                    self.mark_dirty();
                 }
+            }
+            GraphAction::AddStage => {
+                open_editor = self.add_stage_to_scene(&scene_id);
+            }
+            GraphAction::InsertStage { from, via } => {
+                self.insert_stage_linked(&scene_id, &from, &via);
             }
             GraphAction::Dirty => {
                 if let Some(id) = Self::graph_view(&mut self.graph_views, &scene_id)
@@ -195,11 +199,6 @@ impl SceneBuilderApp {
             }
         }
 
-        if add_stage {
-            if let Some(id) = self.add_stage_to_scene(&scene_id) {
-                open_editor = Some(id);
-            }
-        }
         if let Some(stage_id) = open_editor {
             self.open_stage_editor(ui.ctx(), &scene_id, &stage_id);
         }

@@ -1,4 +1,6 @@
+pub mod add_stage_buttons;
 pub mod canvas_bg_mesh;
+pub mod canvas_help;
 pub mod canvas_render;
 pub mod edge_links;
 pub mod graph_render;

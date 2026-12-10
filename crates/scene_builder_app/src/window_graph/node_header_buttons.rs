@@ -54,7 +54,7 @@ pub(crate) fn draw_node_header_buttons(
 
     let entries: [(NodeHeaderButton, &str, Color32); 5] = [
         (NodeHeaderButton::Edit, "Edit", colors::GRAPH_NODE_TEXT),
-        (NodeHeaderButton::Clone, "Clone", colors::GRAPH_NODE_TEXT),
+        (NodeHeaderButton::Clone, "Add branch", colors::GRAPH_NODE_TEXT),
         (
             NodeHeaderButton::CloneTo,
             "Clone to…",

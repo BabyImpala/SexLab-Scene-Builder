@@ -1,6 +1,7 @@
 //! Graph canvas structs, actions, and enums.
 
 use egui::{Pos2, Rect, Vec2};
+use std::collections::HashSet;
 use scene_builder_core::definitions::NanoID;
 use scene_builder_core::definitions::Node;
 use scene_builder_core::package::project::scene::stage::Stage;
@@ -20,6 +21,10 @@ pub struct GraphView {
     pub(crate) undo_stack: Vec<GraphSnapshot>, // Undo stack of graph snapshots.
     pub(crate) redo_stack: Vec<GraphSnapshot>, // Redo stack of graph snapshots.
     pub(crate) connect_drag: Option<NanoID>, // Port-drag connect in progress (source node ID).
+    pub(crate) selected_edge: Option<(NanoID, NanoID)>, // Selected link (source, destination), if any.
+    pub(crate) reconnect_drag: Option<(NanoID, NanoID)>, // Arrowhead drag in progress (source, destination being moved).
+    pub(crate) help_open: bool, // Whether the "?" help popup is showing.
+    pub(crate) unedited: HashSet<NanoID>, // Cloned / inserted stages the user hasn't edited yet (this session).
     pub(crate) dragging_node: Option<NanoID>, // Currently dragging node ID, if any.
     pub(crate) pending_node: Option<NanoID>, // Node under pointer awaiting drag threshold before move begins.
     pub(crate) drag_accum: Vec2, // Accumulated drag delta since press (for threshold detection).
@@ -41,6 +46,10 @@ impl Default for GraphView {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             connect_drag: None,
+            selected_edge: None,
+            reconnect_drag: None,
+            help_open: false,
+            unedited: HashSet::new(),
             dragging_node: None,
             pending_node: None,
             drag_accum: Vec2::ZERO,
@@ -65,7 +74,10 @@ pub enum GraphAction {
     CloneStageTo(NanoID), // User chose "Clone to…" — prompts for target scene.
     Arrange,              // User requested auto-arrange.
     ClearCanvas,          // User asked to clear the canvas (app confirms before wiping).
-    Dirty,                // Scene graph mutated (edge added/removed or node position changed).
+    Dirty,                // Scene graph mutated (edge added/removed, stage added/removed...).
+    AddStage,             // Add the first stage to an empty scene.
+    /// Insert a stage into the link from `from` to `via` (`from → new → via`).
+    InsertStage { from: NanoID, via: NanoID },
 }
 
 // ─── Graph Snapshots ──────────────────────────────────────────────
@@ -88,6 +100,30 @@ pub(crate) fn backup_graph_snapshot(scene: &Scene) -> GraphSnapshot {
             .collect(),
         root: scene.root.clone(),
     }
+}
+
+/// True if `scene` differs from `before` in anything but node positions (stages, links, root).
+/// Moving nodes around is a view concern and must not count as an unsaved change.
+pub(crate) fn graph_topology_differs(before: &GraphSnapshot, scene: &Scene) -> bool {
+    if before.root != scene.root
+        || before.stages.len() != scene.stages.len()
+        || before
+            .stages
+            .iter()
+            .zip(&scene.stages)
+            .any(|(a, b)| a.id != b.id)
+    {
+        return true;
+    }
+    let dests_before: std::collections::HashMap<&NanoID, &Vec<NanoID>> =
+        before.nodes.iter().map(|(id, n)| (id, &n.dest)).collect();
+    if dests_before.len() != scene.graph.len() {
+        return true;
+    }
+    scene
+        .graph
+        .iter()
+        .any(|(id, n)| dests_before.get(id).map_or(true, |d| **d != n.dest))
 }
 
 pub(crate) fn restore_graph_snapshot(scene: &mut Scene, snapshot: &GraphSnapshot) {

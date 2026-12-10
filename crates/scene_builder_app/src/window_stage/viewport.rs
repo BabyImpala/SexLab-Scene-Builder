@@ -52,10 +52,15 @@ impl SceneBuilderApp {
     /// Write the editor's draft back into the package.
     fn commit_stage_editor(&mut self, editor: &StageEditorState) {
         let stage = editor.draft.clone();
+        let stage_id = stage.id.clone();
+        let mut edited = false;
         if let Some(scene) = self.package.get_scene_mut(&editor.scene_id) {
             if let Some(existing) = scene.get_stage_mut(&stage.id) {
-                *existing = stage;
+                // Saving without changing anything doesn't count as editing a copied stage.
+                edited = serde_json::to_string(&*existing).ok() != serde_json::to_string(&stage).ok();
+                *existing = stage.clone();
             } else {
+                edited = true;
                 let idx = scene.stages.len();
                 nodes_layout::ensure_graph_node(scene, &stage.id, idx);
                 scene.stages.push(stage);
@@ -64,6 +69,11 @@ impl SceneBuilderApp {
             scene.promote_universal_stage_tags();
             self.mark_dirty();
             self.status = "Stage saved".into();
+        }
+        if edited {
+            Self::graph_view(&mut self.graph_views, &editor.scene_id)
+                .unedited
+                .remove(&stage_id);
         }
     }
 

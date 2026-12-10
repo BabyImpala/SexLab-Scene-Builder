@@ -1,6 +1,6 @@
 //! Toolbar for the graph canvas (undo/redo, view, arrange, lock, zoom, clear).
 
-use super::graph_structs::{GraphAction, GraphView};
+use super::graph_structs::{backup_graph_snapshot, graph_topology_differs, GraphAction, GraphView};
 use super::graph_toolbar_icons::{toolbar_icon_button, GraphToolbarIcon};
 use crate::app_prefs::constants;
 use crate::ui_base::colors;
@@ -29,9 +29,12 @@ pub(crate) fn render_graph_toolbar_ui(
             )
             .on_hover_text("Undo")
             .clicked()
-            && view.undo(scene)
         {
-            dirty = true;
+            // Undoing a pure node move is not an unsaved change.
+            let before = backup_graph_snapshot(scene);
+            if view.undo(scene) && graph_topology_differs(&before, scene) {
+                dirty = true;
+            }
         }
         if ui
             .add_enabled(
@@ -40,9 +43,11 @@ pub(crate) fn render_graph_toolbar_ui(
             )
             .on_hover_text("Redo")
             .clicked()
-            && view.redo(scene)
         {
-            dirty = true;
+            let before = backup_graph_snapshot(scene);
+            if view.redo(scene) && graph_topology_differs(&before, scene) {
+                dirty = true;
+            }
         }
 
         ui.separator();

@@ -2,7 +2,9 @@ use super::app_base::SceneBuilderApp;
 use crate::app_prefs::constants;
 use crate::ui_element::toasts::ToastKind;
 use crate::window_graph::nodes_layout;
-use egui::Context;
+use crate::ui_base::sizing;
+use crate::window_graph::edge_links::best_port;
+use egui::{Context, Pos2, Vec2};
 use scene_builder_core::{
     definitions::NanoID, definitions::Node as GraphNode, package::project::scene::stage::Stage,
     package::project::scene::Scene,
@@ -73,16 +75,40 @@ impl SceneBuilderApp {
             return;
         };
         Self::graph_view(&mut self.graph_views, scene_id).push_undo(scene);
+        // Bridge the gap: whatever led into the deleted stage now leads to whatever it led to
+        // (A -> X -> B becomes A -> B), spliced in where X was and without duplicates/self-loops.
+        let successors: Vec<NanoID> = scene
+            .graph
+            .get(stage_id)
+            .map(|n| n.dest.iter().filter(|d| *d != stage_id).cloned().collect())
+            .unwrap_or_default();
         scene.stages.retain(|s| &s.id != stage_id);
         scene.graph.remove(stage_id);
-        for node in scene.graph.values_mut() {
-            node.dest.retain(|d| d != stage_id);
+        for (pred_id, node) in scene.graph.iter_mut() {
+            if !node.dest.contains(stage_id) {
+                continue;
+            }
+            let old = std::mem::take(&mut node.dest);
+            for d in old {
+                if &d != stage_id {
+                    if !node.dest.contains(&d) {
+                        node.dest.push(d);
+                    }
+                    continue;
+                }
+                for succ in &successors {
+                    if succ != pred_id && !node.dest.contains(succ) {
+                        node.dest.push(succ.clone());
+                    }
+                }
+            }
         }
         if scene.root == *stage_id {
-            scene.root = scene
-                .stages
-                .first()
-                .map(|s| s.id.clone())
+            scene.root = successors
+                .iter()
+                .find(|id| scene.stages.iter().any(|s| &s.id == *id))
+                .cloned()
+                .or_else(|| scene.stages.first().map(|s| s.id.clone()))
                 .unwrap_or_else(NanoID::new_nanoid);
         }
         if self.selected_stage.as_ref() == Some(stage_id) {
@@ -130,10 +156,60 @@ impl SceneBuilderApp {
         Some(id)
     }
 
+    /// Insert a copy of stage `from` into its link to `via` (`from → new → via`).
+    pub(crate) fn insert_stage_linked(
+        &mut self,
+        scene_id: &NanoID,
+        from: &NanoID,
+        via: &NanoID,
+    ) -> Option<NanoID> {
+        let scene = self.package.get_scene_mut(scene_id)?;
+        // "Insert Stage" clones the stage the button belongs to (fresh id, same content).
+        let mut stage = scene.get_stage(from)?.clone();
+        stage.id = NanoID::new_nanoid();
+        Self::graph_view(&mut self.graph_views, scene_id).push_undo(scene);
+        let id = stage.id.clone();
+        let from_idx = scene.stages.iter().position(|s| &s.id == from).unwrap_or(0);
+        nodes_layout::ensure_graph_node(scene, from, from_idx);
+        let from_pos = node_pos(scene, from);
+        // Beside the link, not on top of either end of it.
+        let to_pos = node_pos(scene, via);
+        let centre = Vec2::new(sizing::NODE_CARD_W * 0.5, sizing::NODE_CARD_H * 0.5);
+        let (_, side) = best_port(from_pos, to_pos + centre);
+        let mid = from_pos + (to_pos - from_pos) * 0.5;
+        let step = if side.is_horizontal() {
+            Vec2::new(0.0, sizing::LAYOUT_V_GAP)
+        } else {
+            Vec2::new(sizing::LAYOUT_H_GAP, 0.0)
+        };
+        let (x, y) = free_spot(scene, mid, &[step, -step, step * 2.0, -step * 2.0]);
+        scene.graph.insert(
+            id.clone(),
+            GraphNode {
+                dest: vec![via.clone()],
+                x,
+                y,
+            },
+        );
+        if let Some(node) = scene.graph.get_mut(from) {
+            if let Some(slot) = node.dest.iter_mut().find(|d| *d == via) {
+                *slot = id.clone();
+            }
+        }
+        scene.stages.push(stage);
+        self.selected_stage = Some(id.clone());
+        let view = Self::graph_view(&mut self.graph_views, scene_id);
+        view.unedited.insert(id.clone());
+        view.selected = Some(id.clone());
+        self.mark_dirty();
+        Some(id)
+    }
+
     /// Validate name/root/reachability, toast problems, then persist has_warnings.
-    pub(crate) fn store_scene(&mut self, ctx: &Context, scene_id: &NanoID) {
+    /// Returns `false` when validation blocked the store (e.g. missing name).
+    pub(crate) fn store_scene(&mut self, ctx: &Context, scene_id: &NanoID) -> bool {
         let Some(scene) = self.package.get_scene(scene_id) else {
-            return;
+            return false;
         };
         let mut has_warnings = false;
         let mut do_save = true;
@@ -182,12 +258,13 @@ impl SceneBuilderApp {
             }
         }
         if !do_save {
-            return;
+            return false;
         }
         if let Some(scene) = self.package.get_scene_mut(scene_id) {
             scene.has_warnings = has_warnings;
         }
         self.status = "Scene stored".into();
+        true
     }
 
     pub(crate) fn clone_stage_in_scene(&mut self, scene_id: &NanoID, stage_id: &NanoID) {
@@ -229,7 +306,9 @@ impl SceneBuilderApp {
         }
         scene.stages.push(copy);
         self.selected_stage = Some(new_id.clone());
-        Self::graph_view(&mut self.graph_views, scene_id).selected = Some(new_id);
+        let view = Self::graph_view(&mut self.graph_views, scene_id);
+        view.unedited.insert(new_id.clone());
+        view.selected = Some(new_id);
         self.mark_dirty();
     }
 
@@ -255,17 +334,24 @@ impl SceneBuilderApp {
             return;
         };
         let target_name;
+        let new_id;
         {
             let Some(target) = self.package.get_scene_mut(to_scene) else {
                 return;
             };
-            if let Err(msg) = insert_stage_clone(target, stage) {
-                self.toasts
-                    .push(ctx, ToastKind::Error, "Clone failed", &msg);
-                return;
+            match insert_stage_clone(target, stage) {
+                Ok(id) => new_id = id,
+                Err(msg) => {
+                    self.toasts
+                        .push(ctx, ToastKind::Error, "Clone failed", &msg);
+                    return;
+                }
             }
             target_name = target.name.clone();
         }
+        Self::graph_view(&mut self.graph_views, to_scene)
+            .unedited
+            .insert(new_id);
         self.mark_dirty();
         self.toasts.push(
             ctx,
@@ -364,9 +450,36 @@ impl SceneBuilderApp {
     }
 }
 
+fn node_pos(scene: &Scene, id: &NanoID) -> Pos2 {
+    scene
+        .graph
+        .get(id)
+        .map(|n| Pos2::new(n.x, n.y))
+        .unwrap_or(Pos2::new(
+            constants::DEFAULT_NODE_ORIGIN_X,
+            constants::DEFAULT_NODE_ORIGIN_Y,
+        ))
+}
+
+/// First of `base + offset` (in order) where a node card wouldn't overlap an existing one;
+/// falls back to the first candidate when every spot is taken.
+fn free_spot(scene: &Scene, base: Pos2, offsets: &[Vec2]) -> (f32, f32) {
+    let taken = |p: Pos2| {
+        scene.graph.values().any(|n| {
+            (n.x - p.x).abs() < sizing::NODE_CARD_W && (n.y - p.y).abs() < sizing::NODE_CARD_H
+        })
+    };
+    let pick = offsets
+        .iter()
+        .map(|o| base + *o)
+        .find(|p| !taken(*p))
+        .unwrap_or(base + offsets.first().copied().unwrap_or(Vec2::ZERO));
+    (pick.x, pick.y)
+}
+
 /// Append a copy of `stage` (fresh id) to `target`, linking it after the scene's last stage.
 /// Fails when the scene already has stages and expects a different number of positions.
-fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<(), String> {
+fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<NanoID, String> {
     if !target.stages.is_empty() && target.positions.len() != stage.positions.len() {
         return Err(format!(
             "\"{}\" expects {} positions, the stage has {}.",
@@ -394,6 +507,7 @@ fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<(), String> {
             }
         }
     }
+    let new_id = copy.id.clone();
     target.stages.push(copy);
-    Ok(())
+    Ok(new_id)
 }

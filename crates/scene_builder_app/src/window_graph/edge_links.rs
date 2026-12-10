@@ -73,6 +73,14 @@ where
         .collect()
 }
 
+/// Zoom factor applied to the arrowhead size, clamped for a consistent appearance.
+fn arrow_zoom(zoom: f32) -> f32 {
+    zoom.clamp(
+        constants::EDGE_STROKE_ZOOM_MIN,
+        constants::EDGE_STROKE_ZOOM_MAX,
+    )
+}
+
 /// Draw an edge-to-edge link with an arrowhead at the end.
 pub(crate) fn draw_edge_path(painter: &egui::Painter, path: &[Pos2], stroke: Stroke, zoom: f32) {
     if path.len() < 2 {
@@ -87,16 +95,8 @@ pub(crate) fn draw_edge_path(painter: &egui::Painter, path: &[Pos2], stroke: Str
         let dir = dir.normalized();
         let side = Vec2::new(-dir.y, dir.x);
         // The arrowhead size scales with zoom level for consistent appearance.
-        let len = sizing::EDGE_ARROW_LEN
-            * zoom.clamp(
-                constants::EDGE_STROKE_ZOOM_MIN,
-                constants::EDGE_STROKE_ZOOM_MAX,
-            );
-        let half_h = sizing::EDGE_ARROW_HALF_H
-            * zoom.clamp(
-                constants::EDGE_STROKE_ZOOM_MIN,
-                constants::EDGE_STROKE_ZOOM_MAX,
-            );
+        let len = sizing::EDGE_ARROW_LEN * arrow_zoom(zoom);
+        let half_h = sizing::EDGE_ARROW_HALF_H * arrow_zoom(zoom);
         let p1 = tip - dir * len + side * half_h;
         let p2 = tip - dir * len - side * half_h;
         painter.add(egui::Shape::convex_polygon(
@@ -105,6 +105,23 @@ pub(crate) fn draw_edge_path(painter: &egui::Painter, path: &[Pos2], stroke: Str
             Stroke::NONE,
         ));
     }
+}
+
+/// The grab handle of a link's arrowhead in screen space: its centre and hit radius.
+/// Used to select an arrowhead or drag it onto another node to re-route the link.
+pub(crate) fn arrowhead_handle(path: &[Pos2], zoom: f32) -> Option<(Pos2, f32)> {
+    if path.len() < 2 {
+        return None;
+    }
+    let tip = *path.last().unwrap();
+    let dir = tip - path[path.len() - 2];
+    if dir.length_sq() <= 0.0 {
+        return None;
+    }
+    let len = sizing::EDGE_ARROW_LEN * arrow_zoom(zoom);
+    let center = tip - dir.normalized() * len * 0.5;
+    // Slightly larger than the drawn triangle so it is easy to grab.
+    Some((center, (len * 0.75).max(8.0)))
 }
 
 /// Edge-to-edge paths/links use a "smart port" system where the connection point
@@ -151,6 +168,24 @@ pub(crate) fn dist_to_polyline(p: Pos2, path: &[Pos2]) -> f32 {
         best = best.min((p - proj).length());
     }
     best
+}
+
+/// The point a fraction `t` (0..=1) of the way along the polyline `path`, measured by length.
+/// Used to put per-link controls (the Insert Stage "+") at the middle of a link.
+pub(crate) fn polyline_point_at(path: &[Pos2], t: f32) -> Option<Pos2> {
+    let total: f32 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+    if path.len() < 2 || total <= 0.0 {
+        return path.first().copied();
+    }
+    let mut remaining = total * t.clamp(0.0, 1.0);
+    for w in path.windows(2) {
+        let seg = (w[1] - w[0]).length();
+        if remaining <= seg && seg > 0.0 {
+            return Some(w[0] + (w[1] - w[0]) * (remaining / seg));
+        }
+        remaining -= seg;
+    }
+    path.last().copied()
 }
 
 // ─── Private Helpers ──────────────────────────────────────────────

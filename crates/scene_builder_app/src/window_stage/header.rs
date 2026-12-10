@@ -12,7 +12,7 @@ use super::validation::try_validate_and_save;
 /// SLAL sound categories offered in the Sound dropdown (empty = inherit/none).
 const SLAL_SOUNDS: &[&str] = &["", "Squishing", "Sucking", "SexMix", "none", "NoSound"];
 
-/// Top bar: Undo / Redo on the left, Save / Close on the right. Returns `Save`/`Cancel`
+/// Top bar: Undo / Redo on the left, Clean Stage / Save / Close on the right. Returns `Save`/`Cancel`
 /// if either button was clicked this frame, `None` otherwise.
 pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> StageEditorAction {
     let mut action = StageEditorAction::None;
@@ -57,6 +57,17 @@ pub(crate) fn header_row(ui: &mut egui::Ui, state: &mut StageEditorState) -> Sta
                 .clicked()
             {
                 action = try_validate_and_save(state);
+            }
+            if ui
+                .button("Clean Stage")
+                .on_hover_text(
+                    "Reset this stage: clears navigation text, fixed length and stage tags, and \
+                     removes every position's animation and tags (actor setup and offsets stay). \
+                     Nothing is saved until you press Save; Undo brings it back.",
+                )
+                .clicked()
+            {
+                state.clean_stage();
             }
         });
     });
