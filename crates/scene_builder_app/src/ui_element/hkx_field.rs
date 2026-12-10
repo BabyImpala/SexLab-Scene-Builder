@@ -128,16 +128,16 @@ pub(crate) fn hkx_filename_field(
     }
 
     // Dropdown placement: open directly below the field when there's room, otherwise
-    // directly above, and cap the list height to the space actually available.
+    // directly above, and cap the list height to the space actually available so egui
+    // never has to relocate the popup (it would otherwise jump to the screen's centre).
     let screen = ui.ctx().content_rect();
-    let field_rect = field_resp.rect;
+    // Whole framed field (text + separator + ".HKX" badge), so the dropdown spans all of it.
+    let field_rect = framed.response.rect;
     let margin = 8.0;
     let space_below = (screen.bottom() - field_rect.bottom() - margin).max(0.0);
     let space_above = (field_rect.top() - screen.top() - margin).max(0.0);
-    let list_h_wanted = sizing::HKX_SUGGEST_MAX_H.min(
-        suggestions.len() as f32 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y)
-            + 8.0,
-    );
+    let list_h_wanted = sizing::HKX_SUGGEST_MAX_H
+        .min(suggestions.len() as f32 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y) + 8.0);
     let below = space_below >= list_h_wanted.min(160.0) || space_below >= space_above;
     let (align, avail_h) = if below {
         (egui::RectAlign::BOTTOM_START, space_below)
@@ -152,13 +152,17 @@ pub(crate) fn hkx_filename_field(
         // egui >= 0.32 auto-closes memory-tracked popups on any frame that doesn't call
         // `keep_popup_open`; `open_memory(None)` does that for us each frame.
         .open_memory(None)
+        .anchor(field_rect)
         .align(align)
         .align_alternatives(&[])
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             // Exactly the field's width (not just a minimum) so the popup doesn't resize
             // with the visible rows' text, which made the scrollbar drift sideways.
-            ui.set_width(field_rect.width().max(180.0));
+            // The popup frame's own margins sit outside this width; subtract them so the
+            // dropdown's outer edge lines up with the field's.
+            let pad = egui::Frame::popup(ui.style()).total_margin().sum().x;
+            ui.set_width((field_rect.width().max(180.0) - pad).max(0.0));
             let row_h = ui.spacing().interact_size.y;
             egui::ScrollArea::vertical()
                 .max_height(max_list_h)

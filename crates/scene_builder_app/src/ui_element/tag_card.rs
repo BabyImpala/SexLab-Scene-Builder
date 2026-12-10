@@ -187,16 +187,35 @@ fn draw_tags_card(
                 let flyout_outer_w = panel_w.max(sizing::TAG_FLYOUT_MIN_W);
                 let popup_frame = egui::Frame::popup(ui.style());
                 let flyout_w = (flyout_outer_w - popup_frame.total_margin().sum().x).max(sizing::TAG_FLYOUT_INNER_MIN_W);
-                let pos = add_btn.rect.left_bottom() + egui::vec2(0.0, sizing::TAG_FLYOUT_ANCHOR_OFFSET);
+
+                // Placement: below the button when the flyout fits there, otherwise on
+                // whichever side has more room (above = anchored by its bottom edge).
+                // The picker body scrolls to fit the space available on that side.
+                let screen = ui.ctx().content_rect();
+                let edge_margin = 8.0;
+                let off = sizing::TAG_FLYOUT_ANCHOR_OFFSET;
+                let space_below = (screen.bottom() - add_btn.rect.bottom() - off - edge_margin).max(0.0);
+                let space_above = (add_btn.rect.top() - off - screen.top() - edge_margin).max(0.0);
+                // Full (unscrolled) height measured last frame; a guess on the first one.
+                let natural_key = area_id.with("natural_h");
+                let natural_h = ui.ctx().data(|d| d.get_temp::<f32>(natural_key)).unwrap_or(240.0);
+                let below = space_below >= natural_h || space_below >= space_above;
+                let (pos, pivot, avail_h) = if below {
+                    (add_btn.rect.left_bottom() + egui::vec2(0.0, off), egui::Align2::LEFT_TOP, space_below)
+                } else {
+                    (add_btn.rect.left_top() - egui::vec2(0.0, off), egui::Align2::LEFT_BOTTOM, space_above)
+                };
 
                 let area_resp = egui::Area::new(area_id)
                     .order(egui::Order::Foreground)
+                    .pivot(pivot)
                     .fixed_pos(pos)
                     .constrain(true)
                     .show(ui.ctx(), |ui| {
                         popup_frame.show(ui, |ui| {
                             ui.set_max_width(flyout_w);
                             ui.set_min_width(flyout_w);
+                            let top0 = ui.cursor().top();
 
                             let search_w = ui.available_width();
                             // Taller, larger-font field: shaded inset background, accent border
@@ -262,6 +281,20 @@ fn draw_tags_card(
 
                             ui.add_space(sizing::TAG_FLYOUT_SEARCH_SPACING);
 
+                            // Everything between the search box and the "Done" footer scrolls.
+                            let frame_h = popup_frame.total_margin().sum().y;
+                            let used_h = ui.cursor().top() - top0;
+                            let footer_h = ui.spacing().item_spacing.y * 2.0 + 6.0 + ui.spacing().interact_size.y;
+                            let scroll_max_h = (avail_h - frame_h - used_h - footer_h).max(60.0);
+                            // Keep chips clear of the scrollbar.
+                            let sb = &ui.spacing().scroll;
+                            let content_w = flyout_w - sb.allocated_width().max(sb.bar_width + sb.bar_inner_margin);
+
+                            let scroll_out = egui::ScrollArea::vertical()
+                                .id_salt((id_salt, "tag_flyout_scroll"))
+                                .max_height(scroll_max_h)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
                             let filter = state.search.trim().to_lowercase();
                             let matches =
                                 |tag: &str| filter.is_empty() || tag.to_lowercase().contains(&filter);
@@ -283,10 +316,10 @@ fn draw_tags_card(
                                     RichText::new(section.group.label())
                                         .color(section.group.accent(dark))
                                         .size(sizing::TAG_GROUP_HEADING_FONT_SIZE));
-                                wrap_tags_row(ui, flyout_w, sizing::TAG_PICKER_WRAP_SPACING, |ui| {
+                                wrap_tags_row(ui, content_w, sizing::TAG_PICKER_WRAP_SPACING, |ui| {
                                     for tag in visible {
                                         let on = contains_tag_key(tags, tag);
-                                        let chip_max = ui.available_width().clamp(sizing::TAG_CHIP_MIN_W, flyout_w);
+                                        let chip_max = ui.available_width().clamp(sizing::TAG_CHIP_MIN_W, content_w);
                                         if chip_widgets::picker_tag_chip(ui, tag, on, section.group, dark, chip_max, tag_info(tag)).clicked() {
                                             let r = toggle_tag(tags, custom_tags, excluded, tag);
                                             result.tags_changed |= r.tags_changed;
@@ -332,11 +365,11 @@ fn draw_tags_card(
                                         }
                                     });
                                 });
-                                wrap_tags_row(ui, flyout_w, sizing::TAG_PICKER_WRAP_SPACING, |ui|
+                                wrap_tags_row(ui, content_w, sizing::TAG_PICKER_WRAP_SPACING, |ui|
                                 {
                                     for tag in &custom_display {
                                         let on = contains_tag_key(tags, tag);
-                                        let chip_max = ui.available_width().clamp(sizing::TAG_CHIP_MIN_W, flyout_w);
+                                        let chip_max = ui.available_width().clamp(sizing::TAG_CHIP_MIN_W, content_w);
                                         let chip = chip_widgets::picker_tag_chip(ui, tag, on, custom_group, dark, chip_max, "");
                                         if chip.clicked() {
                                             let r = toggle_tag(tags, custom_tags, excluded, tag);
@@ -356,6 +389,11 @@ fn draw_tags_card(
                                 });
                                 ui.add_space(sizing::TAG_POST_GROUP_SPACING);
                             }
+
+                                });
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(natural_key, used_h + scroll_out.content_size.y + footer_h + frame_h)
+                            });
 
                             ui.separator();
                             ui.horizontal(|ui| {
