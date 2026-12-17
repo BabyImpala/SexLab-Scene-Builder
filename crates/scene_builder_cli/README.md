@@ -43,8 +43,9 @@ project. A pack that fails does not stop the others; all failures are listed at 
 | `--slate-dir <DIR>` | Insert tags from the SLATE logs in this folder (repeatable). No logs are read without it |
 | `--no-enforce-official-tags` | Skip enforcing official tags (it can change tags the pack author chose) |
 | `--no-improve-action-tags` | Skip improving action tags (it can add tags the pack doesn't list) |
+| `--update <DIR>` | Keep the pack hash, scene ids and stage ids of an earlier conversion of the same pack, so SexLab P+ keeps players' scene settings. A folder with its `.slsb.json` projects (searched recursively; repeatable), matched by pack name |
 
-The SLAL import options (`-p`, `--slate-dir`, `--no-*`) are ignored for `.slsb.json` input, and
+The SLAL import options (`-p`, `--slate-dir`, `--no-*`, `--update`) are ignored for `.slsb.json` input, and
 `--project-json` is ignored with `-f slal`. The tag options are independent of each other.
 
 ```bash
@@ -59,6 +60,9 @@ scene_builder_cli convert ./packs -o ./out -p MyPack --slate-dir ./slate_logs
 
 # Legacy SLAL output instead (linear scenes only)
 scene_builder_cli convert MyPack.json -o ./out -f slal
+
+# Re-convert an updated pack, keeping the ids of its earlier conversion
+scene_builder_cli convert ./packs -o ./out --update ./old/SKSE/SexLab/Registry/Source
 
 # Skip tag improvement
 scene_builder_cli convert ./packs -o ./out --no-improve-action-tags

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -122,6 +122,11 @@ struct ImportArgs {
     /// Skip improving action tags (it can add tags the pack doesn't list)
     #[arg(long)]
     no_improve_action_tags: bool,
+    /// Keep the pack hash, scene ids and stage ids of an earlier conversion of the same pack:
+    /// a folder with its .slsb.json projects, searched recursively (repeatable). SexLab P+
+    /// keeps players' scene settings by these ids
+    #[arg(long = "update", value_name = "DIR")]
+    update_dirs: Vec<PathBuf>,
 }
 
 impl ImportArgs {
@@ -211,6 +216,12 @@ fn has_ext(path: &Path, ext: &str) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
+fn is_project_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".slsb.json"))
+}
+
 fn is_slal_json(path: &Path) -> bool {
     let Ok(file) = fs::File::open(path) else {
         return false;
@@ -238,11 +249,7 @@ fn classify(input: &Path, wanted: &[String]) -> Result<Source, String> {
             input.display()
         ));
     }
-    let is_project_name = input
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".slsb.json"));
-    if !is_project_name && is_slal_json(input) {
+    if !is_project_file(input) && is_slal_json(input) {
         return Ok(Source::Slal {
             packs: vec![PackRef::new(input.to_path_buf())],
             hkx_roots: discovery::resolve_pack_root(input).into_iter().collect(),
@@ -272,6 +279,41 @@ fn select_packs(packs: Vec<PackRef>, wanted: &[String]) -> Result<Vec<PackRef>, 
             })
         })
         .collect())
+}
+
+/// The projects under the `--update` folders, by pack name.
+fn earlier_conversions(dirs: &[PathBuf]) -> Result<HashMap<String, Package>, String> {
+    let mut found: HashMap<String, Package> = HashMap::new();
+    for dir in dirs {
+        if !dir.is_dir() {
+            return Err(format!("--update {} is not a directory", dir.display()));
+        }
+        let mut files = Vec::new();
+        collect_with_ext(dir, "json", &mut files)?;
+        files.retain(|p| is_project_file(p));
+        files.sort();
+        for path in files {
+            let pkg = match Package::load_from_path(path.clone()) {
+                Ok(pkg) => pkg,
+                Err(e) => {
+                    warn!("Skipping {}: {e}", path.display());
+                    continue;
+                }
+            };
+            match found.get(&pkg.pack_name) {
+                Some(first) => warn!(
+                    "{} is another project of pack {}; using {}",
+                    path.display(),
+                    pkg.pack_name,
+                    first.pack_path.display()
+                ),
+                None => {
+                    found.insert(pkg.pack_name.clone(), pkg);
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// A failing pack doesn't stop the others; the final error lists all failures.
@@ -358,6 +400,14 @@ fn convert(
 ) -> Result<(), String> {
     let source = classify(&input, &import.packs)?;
     let kind: ExportKind = args.format.into();
+    let earlier = match &source {
+        Source::Slal { .. } if !import.update_dirs.is_empty() => {
+            let found = earlier_conversions(&import.update_dirs)?;
+            info!("Found {} earlier conversion(s) to update", found.len());
+            found
+        }
+        _ => HashMap::new(),
+    };
     if args.project_json && args.format == Format::Slal {
         warn!("--project-json only applies to SLSB packs; ignoring it");
     }
@@ -391,7 +441,20 @@ fn convert(
     let mut report = ExportReport::default();
     let mut exported = 0usize;
 
-    let result = each_package(&source, &import, |_, pkg| {
+    let result = each_package(&source, &import, |_, mut pkg| {
+        if let Some(previous) = earlier.get(&pkg.pack_name) {
+            let kept = pkg.keep_ids_from(previous);
+            info!(
+                "{}: kept the pack hash and the ids of {} of {} scene(s) and {} stage(s) from {}",
+                pkg.pack_name,
+                kept.scenes,
+                pkg.scenes.len(),
+                kept.stages,
+                previous.pack_path.display()
+            );
+        } else if !earlier.is_empty() {
+            info!("{}: no earlier conversion found, so new ids", pkg.pack_name);
+        }
         if let Some(index) = &index {
             warn_unresolved_hkx(&pkg, index);
         }
