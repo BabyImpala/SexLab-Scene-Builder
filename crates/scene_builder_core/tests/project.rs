@@ -28,6 +28,7 @@ fn test_stage(id: &str, positions: Vec<Position>, sound: &str) -> Stage {
             nav_text: String::new(),
             sound: sound.into(),
         },
+        ostim: Default::default(),
     }
 }
 

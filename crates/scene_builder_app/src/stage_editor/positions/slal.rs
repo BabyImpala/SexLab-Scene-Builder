@@ -1,71 +1,27 @@
-//! SLAL Compatibility section: SLAL-only fields, shown below the main Positions card.
+//! SLAL-only per-position fields, shown in the Extra Fields card.
 
 use scene_builder_core::project::package::scene::position::Position;
 
-use super::super::header;
-use super::super::state::StageEditorState;
-use super::form::section_box;
-use super::section::tabbed_positions;
 use crate::theme::sizing;
 use crate::widgets::chips::chip;
 use crate::widgets::common;
 
-/// Body of the collapsible "SLAL Compatibility" card.
-pub(crate) fn render_slal_section(ui: &mut egui::Ui, state: &mut StageEditorState) {
-    // Stage-level SLAL setting first, in the left half so it lines up with the grid below.
-    common::columns_with_gap(ui, sizing::SE_STAGE_COL_GAP, |cols| {
-        header::sound_row(&mut cols[0], state)
-    });
-    ui.add_space(sizing::FORM_CARD_GAP);
-
-    section_box(ui, "Positions", Some(POSITIONS_INFO), false, None, |ui| {
-        tabbed_positions(ui, state, |ui, state, tab| {
-            let pos = &mut state.draft.positions[tab];
-            slal_position_form(ui, pos, tab);
-        });
-    });
-}
-
-const POSITIONS_INFO: &str = "Variables that only SLAL understands, set per position. Pick the \
-position with the tabs, same as in the Positions card above.";
-
-/// Two rows of two columns: Event Name | Add Cum, then SOS Angle | toggles.
-fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
+/// Add Cum | SOS Angle, then the toggles.
+pub(crate) fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
     common::assert_fill_width(ui);
     ui.spacing_mut().item_spacing.y = sizing::FORM_ROW_GAP;
 
     // One label width for both columns, so the fields beside them are equal.
-    let label_w = label_width(ui, &["Event Name", "SOS Angle", "Add Cum"]);
+    let label_w = common::label_width(ui, &["SOS Angle", "Add Cum"]);
 
     common::columns_with_gap(ui, sizing::SE_STAGE_COL_GAP, |cols| {
-        // Event Name
-        cols[0].horizontal(|ui| {
-            slal_label(
-                ui,
-                label_w,
-                "Event Name",
-                "Event id for this position. Used by FNIS and SLAL export. Blank falls back to \
-                 the .hkx name.",
-            );
-            common::styled_input(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut pos.slal_opts.event_name)
-                        .hint_text(common::hint_text(ui, "e.g. MyPack_Vaginal_A1"))
-                        .margin(egui::Margin::symmetric(
-                            sizing::TEXT_EDIT_MARGIN_X,
-                            sizing::TEXT_EDIT_MARGIN_Y,
-                        ))
-                        .desired_width(ui.available_width()),
-                );
-            });
-        });
         // Add Cum
-        cols[1].horizontal(|ui| {
-            slal_label(
+        cols[0].horizontal(|ui| {
+            common::label_cell(
                 ui,
                 label_w,
                 "Add Cum",
-                "Which acts this position should be treated as having \
+                "SLAL only. Which acts this position should be treated as having \
                  received cum from, for packs that infer this from tags on \
                  import/export.",
             );
@@ -93,16 +49,13 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
                     }
                 });
         });
-    });
-
-    common::columns_with_gap(ui, sizing::SE_STAGE_COL_GAP, |cols| {
         // SOS Angle (same slider style as the offsets)
-        cols[0].horizontal(|ui| {
-            slal_label(
+        cols[1].horizontal(|ui| {
+            common::label_cell(
                 ui,
                 label_w,
                 "SOS Angle",
-                "Schlong (SOS) angle for this position, from -9 to 9.",
+                "Schlong (SOS) angle for this position, from -9 to 9. Used by SLAL and, as sosBend, by OStim.",
             );
             // Value is a single digit (-9..9): reserve a narrow number box; the rail fills the rest.
             let reserve = sizing::SOS_VALUE_BOX_W + ui.spacing().item_spacing.x;
@@ -113,49 +66,27 @@ fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usize) {
                 pos.slal_opts.schlong = schlong.clamp(-9, 9) as i8;
             }
         });
-        // Open Mouth / Strap-on / Silent
-        cols[1].horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing =
-                egui::vec2(sizing::FURN_FLAGS_ITEM_SPACING.0, sizing::FORM_ROW_GAP);
-            if chip::circle_chip(ui, pos.slal_opts.open_mouth, "Open Mouth", true).clicked() {
-                pos.slal_opts.open_mouth = !pos.slal_opts.open_mouth;
-            }
-            if chip::circle_chip(ui, pos.slal_opts.strap_on, "Strap-on", true).clicked() {
-                pos.slal_opts.strap_on = !pos.slal_opts.strap_on;
-            }
-            if chip::circle_chip(ui, pos.slal_opts.silent, "Silent", true).clicked() {
-                pos.slal_opts.silent = !pos.slal_opts.silent;
-            }
-        });
     });
-}
 
-/// Width of the widest of `texts` in the body font, rounded up so the label never wraps.
-fn label_width(ui: &egui::Ui, texts: &[&str]) -> f32 {
-    let font = egui::TextStyle::Body.resolve(ui.style());
-
-    let w = texts
-        .iter()
-        .map(|t| {
-            ui.painter()
-                .layout_no_wrap((*t).to_owned(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x
-        })
-        .fold(0.0_f32, f32::max);
-
-    w.ceil() + 1.0
-}
-
-/// Label cell of width `w` (from [`label_width`]), vertically centred, with a hover tooltip.
-fn slal_label(ui: &mut egui::Ui, w: f32, text: &str, tip: &str) {
-    let h = ui.spacing().interact_size.y;
-    ui.allocate_ui_with_layout(
-        egui::vec2(w, h),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.set_min_width(w);
-            common::info_label(ui, text, tip);
-        },
-    );
+    // Open Mouth / Strap-on / Silent
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing =
+            egui::vec2(sizing::FURN_FLAGS_ITEM_SPACING.0, sizing::FORM_ROW_GAP);
+        if chip::circle_chip(ui, pos.slal_opts.open_mouth, "Open Mouth", true)
+            .on_hover_text("SLAL only.")
+            .clicked()
+        {
+            pos.slal_opts.open_mouth = !pos.slal_opts.open_mouth;
+        }
+        let on = pos.has_strap_on();
+        if chip::circle_chip(ui, on, "Strap-on", true).on_hover_text("Equips a strap-on on this actor.\nWhat it's for: positions that use a strap-on.\nHow it's stored: the SLAL strap-on flag and the penis requirement. OStim equips a strap-on when that requirement is present and the actor has no schlong. An MCM option can unequip it when it isn't needed.\nDefault: off. A position that requires penis on a non-male actor shows as on.").clicked() {
+            pos.set_strap_on(!on);
+        }
+        if chip::circle_chip(ui, pos.slal_opts.silent, "Silent", true)
+            .on_hover_text("SLAL only.")
+            .clicked()
+        {
+            pos.slal_opts.silent = !pos.slal_opts.silent;
+        }
+    });
 }

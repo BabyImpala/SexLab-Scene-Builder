@@ -8,7 +8,7 @@ use super::super::io::enrich::{FnisText, read_fnis_lists};
 use super::super::package::Package;
 use super::super::package::scene::Scene;
 use super::super::package::scene::position::Position;
-use super::super::package::scene::stage::Stage;
+use super::super::package::scene::stage::{Stage, strip_anim_tag};
 use super::discovery;
 use super::offsets::{
     apply_legacy_center_adjust, invisfurn_furniture_offset, invisfurn_furniture_types,
@@ -139,6 +139,7 @@ impl Package {
             p.set_fraction(1.0);
             p.set_message("Done");
         }
+        prjct.dedupe_stage_ids();
         log::info!(
             "SLAL pack import: JSON {}, root {}, FNIS lists {}, sources {}",
             json_path.display(),
@@ -258,6 +259,7 @@ fn build_scene_from_animation(animation: &serde_json::Value) -> Result<Scene, St
     apply_scene_sound(&mut scene, animation);
     apply_stage_extras(&mut scene, animation);
     name_stages_from_hkx(&mut scene);
+    fill_stage_ids(&mut scene);
     build_scene_graph(&mut scene);
     mark_final_stage_climax(&mut scene);
 
@@ -424,7 +426,7 @@ fn apply_stage_extras(scene: &mut Scene, animation: &serde_json::Value) {
             if extra["number"].as_i64() != Some(number) {
                 continue;
             }
-            // SLAL timer is seconds; SLSB stores milliseconds.
+            // SLAL timer is seconds; SLR stores milliseconds.
             let timer_sec = extra["timer"].as_f64().unwrap_or_default();
             if timer_sec > 0.0 {
                 stage.extra.fixed_len = (timer_sec as f32 * MS_PER_SECOND).round();
@@ -447,6 +449,20 @@ fn name_stages_from_hkx(scene: &mut Scene) {
             if !name.is_empty() {
                 stage.name = name;
             }
+        }
+    }
+}
+
+/// Fills each Stage ID from the first actor's event, minus the `_A<n>` token.
+fn fill_stage_ids(scene: &mut Scene) {
+    for stage in &mut scene.stages {
+        let id = stage
+            .positions
+            .first()
+            .map(|p| strip_anim_tag(&p.slal_opts.event_name))
+            .filter(|id| !id.is_empty());
+        if let Some(id) = id {
+            stage.set_ostim_id(&id);
         }
     }
 }

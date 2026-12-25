@@ -171,6 +171,8 @@ impl SceneBuilderApp {
             self.confirm_discard = true;
         }
 
+        self.nav_link_panel(ui, &scene_id);
+
         let action = {
             let Some(scene) = self.package.get_scene_mut(&scene_id) else {
                 return;
@@ -208,15 +210,9 @@ impl SceneBuilderApp {
                 self.delete_stage_from_scene(&scene_id, &id);
             }
             GraphAction::Arrange => {
-                // Use the actual live canvas width so the layout reflows to fit what's
-                // currently visible, instead of always wrapping at a fixed stage count.
-                let canvas_w = Self::graph_view(&mut self.graph_views, &scene_id)
-                    .last_canvas_rect
-                    .width();
-                let canvas_w = (canvas_w > sizing::REAL_CANVAS_MIN_W).then_some(canvas_w);
                 // Node positions are view layout, not content: arranging is not an unsaved change.
                 if let Some(scene) = self.package.get_scene_mut(&scene_id) {
-                    arrange_all_graph_nodes(scene, canvas_w);
+                    arrange_all_graph_nodes(scene);
                 }
                 Self::graph_view(&mut self.graph_views, &scene_id).request_fit();
             }

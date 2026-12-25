@@ -70,7 +70,7 @@ pub fn controls(ui: &mut Ui, st: &mut PreviewState) -> bool {
         .map(|a| {
             a.playable(bones)
                 .into_iter()
-                .map(|(e, c)| (e.to_string(), c.duration))
+                .map(|(e, c)| (e.to_string(), c.duration / st.speed))
                 .collect()
         })
         .unwrap_or_default();

@@ -1,8 +1,10 @@
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use super::super::constants::SLSB_SOURCE_DIR;
+use super::super::constants::{SLAL_JSON_DIR, SLSB_SOURCE_DIR};
+use super::super::ostim::library::OstimLibrary;
 use super::super::package::Package;
 use crate::behavior_gen::hkx::include::copy_animation_hkx_under;
 use crate::behavior_gen::hkx::index::HkxIndex;
@@ -10,21 +12,28 @@ use crate::behavior_gen::hkx::index::HkxIndex;
 /// Which format(s) to write when exporting a `Package`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportKind {
-    SLSB,
+    SLR,
     SLAL,
     Both,
+    /// OStim node files under `SKSE/Plugins/OStim/scenes`.
+    OStim,
+    /// SLR, SLAL and OStim, each in its own folder.
+    All,
 }
 
 #[derive(Clone, Default)]
 pub struct ExportOptions {
     pub include_hkx: Option<HkxIndex>,
     pub include_slsb_json: bool,
+    pub ostim: OstimLibrary,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExportReport {
     pub hkx_copied: usize,
     pub hkx_missing: Vec<String>,
+    /// Entries whose file came from a twin name (`entry <- twin`), so they are not the clip's own file.
+    pub hkx_fallbacks: Vec<String>,
 }
 
 impl ExportReport {
@@ -33,6 +42,11 @@ impl ExportReport {
         for m in other.hkx_missing {
             if !self.hkx_missing.iter().any(|x| x.eq_ignore_ascii_case(&m)) {
                 self.hkx_missing.push(m);
+            }
+        }
+        for f in other.hkx_fallbacks {
+            if !self.hkx_fallbacks.contains(&f) {
+                self.hkx_fallbacks.push(f);
             }
         }
     }
@@ -54,9 +68,13 @@ pub(crate) fn bundle_hkx(
         "Copied {} animation .hkx file(s) into the pack",
         copied.copied
     );
+    for fallback in &copied.fallbacks {
+        log::warn!("animation file `{fallback}` taken from its furniture twin");
+    }
     report.merge(ExportReport {
         hkx_copied: copied.copied,
         hkx_missing: copied.missing,
+        hkx_fallbacks: copied.fallbacks,
     });
     Ok(())
 }
@@ -92,11 +110,16 @@ impl Package {
     ) -> (PathBuf, Vec<PathBuf>) {
         let pack_root = parent_folder.join(self.fnis_mod_name());
         let write_roots = match kind {
-            ExportKind::SLSB | ExportKind::SLAL => vec![pack_root.clone()],
+            ExportKind::SLR | ExportKind::SLAL | ExportKind::OStim => vec![pack_root.clone()],
             ExportKind::Both => {
-                // SLSB and SLAL FNIS list formats clash in the same tree
-                vec![pack_root.join("SLSB"), pack_root.join("SLAL")]
+                // SLR and SLAL FNIS list formats clash in the same tree
+                vec![pack_root.join("SLR"), pack_root.join("SLAL")]
             }
+            ExportKind::All => vec![
+                pack_root.join("SLR"),
+                pack_root.join("SLAL"),
+                pack_root.join("OStim"),
+            ],
         };
         (pack_root, write_roots)
     }
@@ -107,15 +130,47 @@ impl Package {
         kind: ExportKind,
         opts: &ExportOptions,
     ) -> Result<ExportReport, String> {
+        // Single-format exports keep the project file where that format reads it.
+        // Multi-format exports put every pack's file in `_projects` beside the format folders.
+        let packs_opts = ExportOptions {
+            include_hkx: opts.include_hkx.clone(),
+            include_slsb_json: false,
+            ostim: opts.ostim.clone(),
+        };
+        let report = self.export_packs(pack_root, kind, &packs_opts)?;
+        if opts.include_slsb_json {
+            let dir = match kind {
+                ExportKind::SLR => pack_root.join(SLSB_SOURCE_DIR),
+                ExportKind::SLAL => pack_root.join(SLAL_JSON_DIR),
+                ExportKind::OStim => pack_root.join("SKSE/Plugins/OStim/source"),
+                ExportKind::Both | ExportKind::All => pack_root.join("_projects"),
+            };
+            self.write_slsb_json_to(&dir).map_err(|e| e.to_string())?;
+        }
+        Ok(report)
+    }
+
+    fn export_packs(
+        &self,
+        pack_root: &Path,
+        kind: ExportKind,
+        opts: &ExportOptions,
+    ) -> Result<ExportReport, String> {
         match kind {
-            ExportKind::SLSB => {
-                self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string())
-            }
+            ExportKind::SLR => self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string()),
             ExportKind::SLAL => self.write_slal_pack(pack_root, opts),
+            ExportKind::OStim => self.write_ostim_pack(pack_root, opts),
             ExportKind::Both => {
                 let mut report =
-                    self.build(pack_root.join("SLSB"), opts).map_err(|e| e.to_string())?;
+                    self.build(pack_root.join("SLR"), opts).map_err(|e| e.to_string())?;
                 report.merge(self.write_slal_pack(&pack_root.join("SLAL"), opts)?);
+                Ok(report)
+            }
+            ExportKind::All => {
+                let mut report =
+                    self.build(pack_root.join("SLR"), opts).map_err(|e| e.to_string())?;
+                report.merge(self.write_slal_pack(&pack_root.join("SLAL"), opts)?);
+                report.merge(self.write_ostim_pack(&pack_root.join("OStim"), opts)?);
                 Ok(report)
             }
         }
@@ -128,28 +183,28 @@ impl Package {
     ) -> Result<ExportReport, std::io::Error> {
         log::info!("Compiling project {}", self.pack_name);
         let mut report = ExportReport::default();
+        let started = Instant::now();
         self.write_pack_merged(&root_dir, |staging| {
-            self.write_binary_file(staging)?;
-            if opts.include_slsb_json {
-                self.write_slsb_json(staging)?;
-            }
-            self.write_fnis_files_slsb(staging)?;
-            self.generate_behaviors(staging)?;
-            bundle_hkx(staging, opts, &mut report)?;
+            timed("Writing .slr", || self.write_binary_file(staging))?;
+            timed("Writing AnimLists", || self.write_fnis_files_slr(staging))?;
+            timed("Generating behaviors", || self.generate_behaviors(staging))?;
+            timed("Copying animations", || {
+                bundle_hkx(staging, opts, &mut report)
+            })?;
             Ok(())
         })?;
         log::info!(
-            "Successfully compiled {}",
-            root_dir.to_str().unwrap_or_default()
+            "Successfully compiled {} in {:.1?}",
+            root_dir.to_str().unwrap_or_default(),
+            started.elapsed()
         );
         Ok(report)
     }
 
-    fn write_slsb_json(&self, root_dir: &Path) -> Result<(), std::io::Error> {
-        let target_dir = root_dir.join(SLSB_SOURCE_DIR);
-        fs::create_dir_all(&target_dir)?;
-        let file =
-            fs::File::create(target_dir.join(format!("{}.slsb.json", self.fnis_mod_name())))?;
+    /// Writes this pack's project file as `<dir>/<PackName>.slsb.json`.
+    pub(crate) fn write_slsb_json_to(&self, dir: &Path) -> Result<(), std::io::Error> {
+        fs::create_dir_all(dir)?;
+        let file = fs::File::create(dir.join(format!("{}.slsb.json", self.fnis_mod_name())))?;
         serde_json::to_writer_pretty(BufWriter::new(file), self)?;
         Ok(())
     }
@@ -167,7 +222,7 @@ impl Package {
         }
     }
 
-    /// Stage into a sibling dir, then soft-merge into `root_dir` (keep extras like .hkx).
+    /// Stage into a sibling dir, then move into `root_dir` (keep extras like .hkx).
     pub(crate) fn write_pack_merged<F>(
         &self,
         root_dir: &Path,
@@ -183,7 +238,9 @@ impl Package {
         fs::create_dir_all(&staging)?;
         match write(&staging) {
             Ok(()) => {
-                let result = merge_dir_contents(&staging, root_dir);
+                let result = timed("Moving files into place", || {
+                    move_dir_contents(&staging, root_dir)
+                });
                 let _ = fs::remove_dir_all(&staging);
                 result
             }
@@ -212,6 +269,33 @@ pub fn merge_dir_contents(src: &Path, dst: &Path) -> Result<(), std::io::Error> 
         }
     }
     Ok(())
+}
+
+/// Like [`merge_dir_contents`], but moves the files, so their data is not written a second time.
+/// `src` is left partly empty. Anything that cannot be renamed is copied.
+fn move_dir_contents(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let to = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            // A folder that is new to the destination moves in one step.
+            if to.exists() || fs::rename(entry.path(), &to).is_err() {
+                move_dir_contents(&entry.path(), &to)?;
+            }
+        } else if file_type.is_file() && fs::rename(entry.path(), &to).is_err() {
+            fs::copy(entry.path(), &to)?;
+        }
+    }
+    Ok(())
+}
+
+fn timed<T>(step: &str, run: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = run();
+    log::info!("{step} took {:.1?}", started.elapsed());
+    result
 }
 
 /// Check if a directory is non-empty.

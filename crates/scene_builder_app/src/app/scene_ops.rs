@@ -1,11 +1,11 @@
 use egui::{Context, Pos2, Vec2};
 use scene_builder_core::definitions::{NanoID, Node as GraphNode};
+use scene_builder_core::project::ostim::nav_edit::{copy_link_data, detach_copy};
 use scene_builder_core::project::package::scene::stage::Stage;
 use scene_builder_core::project::package::scene::{GraphIssue, Scene};
 
 use super::state::SceneBuilderApp;
 use crate::config::constants;
-use crate::graph::links::edges::best_port;
 use crate::graph::nodes::layout;
 use crate::theme::sizing;
 use crate::widgets::toasts::ToastKind;
@@ -62,8 +62,8 @@ impl SceneBuilderApp {
         gv.selected = None;
         gv.request_fit();
         if let Some(scene) = self.package.get_scene_mut(&id) {
-            if layout::nodes_hashmap_all_stacked(scene) || layout::nodes_hashmap_all_origin(scene) {
-                layout::arrange_all_graph_nodes(scene, None);
+            if layout::needs_arrange(scene) {
+                layout::arrange_all_graph_nodes(scene);
             }
         }
     }
@@ -169,6 +169,7 @@ impl SceneBuilderApp {
         } else {
             let mut copy = source.clone();
             copy.id = NanoID::new_nanoid();
+            detach_copy(&mut copy);
             copy
         };
         Self::graph_view(&mut self.graph_views, scene_id).push_undo(scene);
@@ -178,26 +179,32 @@ impl SceneBuilderApp {
         let from_pos = node_pos(scene, from);
         // Beside the link, not on top of either end of it.
         let to_pos = node_pos(scene, via);
-        let centre = Vec2::new(sizing::NODE_CARD_W * 0.5, sizing::NODE_CARD_H * 0.5);
-        let (_, side) = best_port(from_pos, to_pos + centre);
         let mid = from_pos + (to_pos - from_pos) * 0.5;
-        let step = if side.is_horizontal() {
+        let step = if (to_pos.x - from_pos.x).abs() >= (to_pos.y - from_pos.y).abs() {
             Vec2::new(0.0, sizing::LAYOUT_V_GAP)
         } else {
             Vec2::new(sizing::LAYOUT_H_GAP, 0.0)
         };
         let (x, y) = free_spot(scene, mid, &[step, -step, step * 2.0, -step * 2.0]);
-        scene.graph.insert(
-            id.clone(),
-            GraphNode {
-                dest: vec![via.clone()],
-                x,
-                y,
-            },
-        );
-        if let Some(node) = scene.graph.get_mut(from) {
-            if let Some(slot) = node.dest.iter_mut().find(|d| *d == via) {
-                *slot = id.clone();
+        let two_way = scene.graph.get(via).is_some_and(|n| n.dest.contains(from));
+        let mut dest = vec![via.clone()];
+        if two_way {
+            dest.push(from.clone());
+        }
+        scene.graph.insert(id.clone(), GraphNode { dest, x, y });
+        let mut rerouted = vec![(from, via)];
+        if two_way {
+            rerouted.push((via, from));
+        }
+        for (source, old) in rerouted {
+            if let Some(node) = scene.graph.get_mut(source) {
+                if let Some(slot) = node.dest.iter_mut().find(|d| *d == old) {
+                    *slot = id.clone();
+                }
+            }
+            if let Some(stage) = scene.get_stage_mut(source) {
+                // Unreadable link data is left as it is; export reports it.
+                let _ = copy_link_data(stage, old, &id);
             }
         }
         scene.stages.push(stage);
@@ -271,6 +278,7 @@ impl SceneBuilderApp {
         } else {
             let mut copy = orig.clone();
             copy.id = NanoID::new_nanoid();
+            detach_copy(&mut copy);
             copy
         };
         let new_id = copy.id.clone();
@@ -508,10 +516,10 @@ fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<NanoID, String
     }
     let mut copy = stage;
     copy.id = NanoID::new_nanoid();
+    detach_copy(&mut copy);
     let idx = target.stages.len();
     let prev_last_id = target.stages.last().map(|s| s.id.clone());
-    let needs_layout = !target.stages.is_empty()
-        && (layout::nodes_hashmap_all_stacked(target) || layout::nodes_hashmap_all_origin(target));
+    let needs_layout = !target.stages.is_empty() && layout::needs_arrange(target);
     layout::ensure_graph_node(target, &copy.id, idx);
     if target.stages.is_empty() {
         target.root = copy.id.clone();
@@ -526,7 +534,7 @@ fn insert_stage_clone(target: &mut Scene, stage: Stage) -> Result<NanoID, String
     let new_id = copy.id.clone();
     target.stages.push(copy);
     if needs_layout {
-        layout::arrange_all_graph_nodes(target, None);
+        layout::arrange_all_graph_nodes(target);
     }
     Ok(new_id)
 }

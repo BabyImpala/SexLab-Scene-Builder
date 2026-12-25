@@ -1,5 +1,4 @@
-//! The main window's panels: [`scene_list`] (left), [`center`] (graph canvas),
-//! [`tags_furniture`] (right) and [`positions`] (bottom).
+//! The main window's panels: [`scene_list`] (left), [`center`] (graph canvas), [`tags_furniture`] (right) and [`positions`] (bottom).
 
 pub mod center;
 pub mod positions;

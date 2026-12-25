@@ -19,6 +19,7 @@ fn stage_with(schlong: i8, strap_on: bool) -> Stage {
         positions: vec![p],
         tags: vec![],
         extra: Default::default(),
+        ostim: Default::default(),
     }
 }
 

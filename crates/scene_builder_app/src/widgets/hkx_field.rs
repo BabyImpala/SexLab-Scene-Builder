@@ -30,21 +30,11 @@ fn hover_key() -> egui::Id {
     egui::Id::unique("hkx_field_hovered_suggestion")
 }
 
-fn enter_key() -> egui::Id {
-    egui::Id::unique("hkx_field_enter_pressed")
-}
-
-/// Call once per frame *before* drawing the fields: forgets last frame's hover and Enter.
+/// Call once per frame *before* drawing the fields: forgets last frame's hover.
 pub(crate) fn begin_hover_frame(ctx: &egui::Context) {
     ctx.data_mut(|d| {
         d.remove::<HkxHover>(hover_key());
-        d.remove::<bool>(enter_key());
     });
-}
-
-/// True if Enter confirmed a name in an HKX field this frame.
-pub(crate) fn enter_pressed_in_field(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(enter_key())).unwrap_or(false)
 }
 
 /// Call after each field with its response: records the hovered suggestion (if any).
@@ -103,11 +93,14 @@ pub(crate) fn field_height(ui: &egui::Ui) -> f32 {
 }
 
 /// `id` must be unique per field (e.g. tab + event index), so focus and autocomplete state stay independent.
+///
+/// `numbered`: the stem is a base name whose files are `<stem>_<n>` (a speed's animation).
 pub(crate) fn hkx_filename_field(
     ui: &mut egui::Ui,
     id: egui::Id,
     stem: &mut String,
     index: &HkxIndex,
+    numbered: bool,
 ) -> HkxFieldResponse {
     let pick_clicked = icons::folder_button(ui, field_height(ui))
         .on_hover_text("Browse for the .hkx file\u{2026}")
@@ -120,7 +113,7 @@ pub(crate) fn hkx_filename_field(
             colors::text_muted(dark),
             "Type a name, pick a suggestion, or use the folder button to browse",
         )
-    } else if index.lookup(trimmed).is_some() {
+    } else if index.lookup(trimmed).is_some() || (numbered && has_numbered(index, trimmed)) {
         (colors::STATUS_GREEN, "Found: this .HKX file exists")
     } else {
         (
@@ -181,10 +174,9 @@ pub(crate) fn hkx_filename_field(
     if field_resp.gained_focus() || field_resp.changed() {
         egui::Popup::open_id(ui.ctx(), popup_id);
     }
-    // Enter ends the single-line edit. Close the dropdown and mark the key as consumed.
+    // Enter ends the single-line edit, so close the dropdown.
     if field_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         egui::Popup::close_id(ui.ctx(), popup_id);
-        ui.ctx().data_mut(|d| d.insert_temp(enter_key(), true));
     }
     // Checked via memory: clicking a suggestion moves focus away this frame.
     if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
@@ -195,7 +187,8 @@ pub(crate) fn hkx_filename_field(
         };
     }
 
-    let suggestions = index.suggest(stem);
+    let suggestions = suggestions_for(index, stem, numbered);
+    let suffix = if numbered { "_*.hkx" } else { ".hkx" };
     if suggestions.is_empty() {
         egui::Popup::close_id(ui.ctx(), popup_id);
         settle_hover(ui, id, None);
@@ -253,7 +246,7 @@ pub(crate) fn hkx_filename_field(
                     ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                         for s in &suggestions[range] {
-                            let row = ui.selectable_label(false, format!("{s}.hkx"));
+                            let row = ui.selectable_label(false, format!("{s}{suffix}"));
                             if row.hovered() {
                                 hovered_row = Some(s.clone());
                             }
@@ -270,4 +263,38 @@ pub(crate) fn hkx_filename_field(
         pick_clicked,
         hovered: settle_hover(ui, id, hovered_row.as_deref()),
     }
+}
+
+/// `Foo_1` -> `Foo`: the base name a numbered file belongs to. Other names come back unchanged.
+fn numbered_base(stem: &str) -> &str {
+    match stem.rsplit_once('_') {
+        Some((base, digits))
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            base
+        }
+        _ => stem,
+    }
+}
+
+/// Whether some `<name>_<n>` file exists, for a base name such as a speed's animation.
+fn has_numbered(index: &HkxIndex, name: &str) -> bool {
+    index
+        .suggest(name)
+        .iter()
+        .any(|stem| numbered_base(stem).eq_ignore_ascii_case(name))
+}
+
+/// Suggestions for a stem. In numbered mode each base name is listed once, not every `<base>_<n>`.
+fn suggestions_for(index: &HkxIndex, query: &str, numbered: bool) -> Vec<String> {
+    let stems = index.suggest(query);
+    if !numbered {
+        return stems;
+    }
+    let mut seen = std::collections::HashSet::new();
+    stems
+        .into_iter()
+        .map(|stem| numbered_base(&stem).to_string())
+        .filter(|base| seen.insert(base.to_ascii_lowercase()))
+        .collect()
 }

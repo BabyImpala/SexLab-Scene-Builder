@@ -10,6 +10,7 @@ use super::state::{StageEditorAction, StageEditorState};
 use super::validation::try_validate;
 use crate::app::state::SceneBuilderApp;
 use crate::graph::nodes::layout;
+use crate::ostim::stage_lists::OstimStageLists;
 use crate::stage_editor::preview::state::Shared;
 use crate::stage_editor::preview::view::panel as preview_panel;
 use crate::theme::{colors, sizing};
@@ -37,25 +38,29 @@ impl SceneBuilderApp {
             .values()
             .any(|n| n.dest.len() > 1 && n.dest.contains(stage_id));
         let stage_list = scene.stages.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
-        Some(StageEditorState::new(
+        let mut editor = StageEditorState::new(
             scene_id.clone(),
             stage.clone(),
             scene.positions.clone(),
             scene.tags.clone(),
             is_branch_target,
             stage_list,
-        ))
+        );
+        editor.ostim = OstimStageLists::load(&self.package, &self.ostim.library, &editor.draft.id);
+        Some(editor)
     }
 
     /// Write the editor's draft back into the package. Returns the stage and the scene's tags
     /// as the package now holds them (shared stage tags are promoted to the scene).
     fn commit_stage_editor(&mut self, editor: &StageEditorState) -> Option<(Stage, Vec<String>)> {
-        let stage = editor.draft.clone();
+        let mut stage = editor.draft.clone();
         let stage_id = stage.id.clone();
         let edited;
         let scene = self.package.get_scene_mut(&editor.scene_id)?;
         let before = (scene.tags.clone(), scene.stages.clone());
         if let Some(existing) = scene.get_stage_mut(&stage.id) {
+            // Links are edited in the graph, possibly while this window was open: keep the live ones.
+            stage.keep_ostim_links(existing);
             // Updating without changing anything doesn't count as editing a copied stage.
             edited = serde_json::to_string(&*existing).ok() != serde_json::to_string(&stage).ok();
             *existing = stage.clone();
@@ -177,7 +182,6 @@ impl SceneBuilderApp {
                     }
                     return;
                 }
-                let prompt_was_open = b.editor.confirm_close;
                 // Resize the fixed-size window when the preview panel is toggled.
                 if b.preview_open != b.sized_for_preview {
                     b.sized_for_preview = b.preview_open;
@@ -233,7 +237,7 @@ impl SceneBuilderApp {
                     }
                 });
                 if b.editor.confirm_close {
-                    unsaved_prompt(&ctx, &mut b, prompt_was_open);
+                    unsaved_prompt(&ctx, &mut b);
                 }
                 // Actions are carried out by the main window, which sleeps until woken.
                 if b.pending_action.is_some() {
@@ -364,7 +368,7 @@ impl SceneBuilderApp {
     }
 }
 
-fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge, dismissable_with_esc: bool) {
+fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge) {
     egui::Window::new("Pending changes")
         .collapsible(false)
         .resizable(false)
@@ -387,9 +391,6 @@ fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge, dismissable_with_esc
                 }
             });
         });
-    if dismissable_with_esc && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        b.editor.confirm_close = false;
-    }
 }
 
 /// Right-docked HKX preview: a slim rail when collapsed, the live panel when expanded.

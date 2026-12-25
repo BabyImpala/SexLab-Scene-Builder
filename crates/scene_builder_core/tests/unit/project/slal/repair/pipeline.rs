@@ -23,6 +23,7 @@ fn stage(positions: Vec<Position>) -> Stage {
         positions,
         tags: Vec::new(),
         extra: StageExtra::default(),
+        ostim: Default::default(),
     }
 }
 

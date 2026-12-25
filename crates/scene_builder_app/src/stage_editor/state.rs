@@ -4,6 +4,7 @@ use scene_builder_core::project::package::scene::position_info::PositionInfo;
 use scene_builder_core::project::package::scene::stage::Stage;
 
 use crate::config::constants;
+use crate::ostim::stage_lists::OstimStageLists;
 use crate::widgets::tag_card::TagCardState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub struct StageEditorState {
     pub is_branch_target: bool,
     pub stage_list: Vec<(NanoID, String)>, // Every stage of the scene (id, name), for the stage switcher.
     pub confirm_close: bool,
+    pub(crate) ostim: OstimStageLists,
     baseline: Stage, // Draft as opened or last updated; pending changes means differing from this.
     initial_name: String, // Name when the editor opened (fallback when nav text is cleared).
     undo_stack: Vec<Stage>, // Local undo/redo for this stage editor session
@@ -62,6 +64,9 @@ impl StageEditorState {
 
     /// Name falls back to the nav text, then the imported HKX; a typed name always wins.
     pub fn sync_auto_name(&mut self) {
+        if self.draft.has_own_ostim_name() {
+            return;
+        }
         let nav = self.draft.extra.nav_text.trim();
         let name = if nav.is_empty() {
             self.fallback_name()
@@ -118,9 +123,11 @@ impl StageEditorState {
             redo_stack: Vec::new(),
             last_change_time: 0.0,
             confirm_close: false,
+            ostim: OstimStageLists::default(),
             baseline,
         };
         state.sync_auto_name();
+        state.sync_speed_names();
         state.baseline = state.draft.clone();
         state
     }
@@ -190,6 +197,10 @@ impl StageEditorState {
         self.draft.tags.clear();
         for pos in &mut self.draft.positions {
             *pos = Position::new(None);
+        }
+        let id = self.draft.ostim_id().map(str::to_string);
+        if let Some(id) = id {
+            self.draft.set_stage_id(&id);
         }
         self.tag_state = TagCardState::default();
         self.position_tag_states = vec![TagCardState::default(); self.draft.positions.len()];

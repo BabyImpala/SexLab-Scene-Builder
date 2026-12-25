@@ -35,6 +35,8 @@ pub struct Scene {
     pub positions: Vec<PositionInfo>,
     #[serde(default)] // addition 1.1
     pub has_warnings: bool,
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub ostim: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Scene {
@@ -144,6 +146,7 @@ impl Default for Scene {
             tags: Default::default(),
             positions: Default::default(),
             has_warnings: false,
+            ostim: Default::default(),
         }
     }
 }
@@ -162,7 +165,7 @@ impl EncodeBinary for Scene {
             + stages_size
             + self.furniture.get_byte_size()
             + self.private.get_byte_size()
-            + self.graph.get_byte_size()
+            + self.registry_graph().get_byte_size()
     }
 
     fn write_byte(&self, buf: &mut Vec<u8>) {
@@ -174,7 +177,7 @@ impl EncodeBinary for Scene {
         for stage in &self.stages {
             stage.write_byte_with_scene_tags(&self.tags, buf);
         }
-        self.graph.write_byte(buf);
+        self.registry_graph().write_byte(buf);
         self.furniture.write_byte(buf);
         self.private.write_byte(buf);
     }

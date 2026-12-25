@@ -10,7 +10,9 @@ pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing =
             egui::vec2(sizing::FURN_CHIP_SPACING.0, sizing::FORM_ROW_GAP);
-        if chip::circle_chip(ui, s.default, "Default", true).clicked() {
+        if chip::circle_chip(ui, s.default, "Default", true)
+            .on_hover_text("OStim: clothes come off as the stage's actions and the player's MCM settings say.")
+            .clicked() {
             s.default = true;
             s.everything = false;
             s.nothing = false;
@@ -18,7 +20,9 @@ pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
             s.gloves = false;
             s.boots = false;
         }
-        if chip::circle_chip(ui, s.everything, "Everything", true).clicked() {
+        if chip::circle_chip(ui, s.everything, "Everything", true)
+            .on_hover_text("OStim has no such setting and treats this as Default.")
+            .clicked() {
             s.everything = true;
             s.default = false;
             s.nothing = false;
@@ -26,7 +30,9 @@ pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
             s.gloves = false;
             s.boots = false;
         }
-        if chip::circle_chip(ui, s.nothing, "Nothing", true).clicked() {
+        if chip::circle_chip(ui, s.nothing, "Nothing", true)
+            .on_hover_text("OStim: No Strip. Entering this stage removes nothing from this actor. Undressing at thread start still happens.")
+            .clicked() {
             s.nothing = true;
             s.default = false;
             s.everything = false;
@@ -34,7 +40,9 @@ pub(crate) fn stripping_ui(ui: &mut egui::Ui, s: &mut Stripping) {
             s.gloves = false;
             s.boots = false;
         }
-        if chip::circle_chip(ui, is_custom, "Custom", true).clicked() {
+        if chip::circle_chip(ui, is_custom, "Custom", true)
+            .on_hover_text("OStim has no such setting and treats this as Default.")
+            .clicked() {
             s.default = false;
             s.everything = false;
             s.nothing = false;

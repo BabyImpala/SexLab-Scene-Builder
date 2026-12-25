@@ -49,8 +49,8 @@ pub struct TagChipColors {
 #[derive(Clone, Copy, Debug)]
 pub struct GraphColors {
     pub bg: Color32,
-    pub edge: Color32,
-    pub bidir_edge: Color32,
+    pub link: Color32,
+    pub bidir_link: Color32,
     pub grid_dot: Color32,
     pub grid_major_line: Color32,
 }

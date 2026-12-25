@@ -7,66 +7,58 @@ use crate::config::constants;
 impl SceneBuilderApp {
     pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui, ctx: &Context) {
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if ui.add(Button::new("New").shortcut_text("Ctrl+N")).clicked() {
+            ui.menu_button("Project", |ui| {
+                if ui.add(Button::new("New Project").shortcut_text("Ctrl+N")).clicked() {
                     self.request_if_clean(PendingAction::New);
                     ui.close();
                 }
-                if ui.add(Button::new("Open…").shortcut_text("Ctrl+O")).clicked() {
+                if ui.add(Button::new("Open Project…").shortcut_text("Ctrl+O")).clicked() {
                     self.request_if_clean(PendingAction::Open);
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.can_save(), Button::new("Save").shortcut_text("Ctrl+S"))
+                    .add_enabled(
+                        self.can_save(),
+                        Button::new("Save Project").shortcut_text("Ctrl+S"),
+                    )
                     .clicked()
                 {
                     self.save_project(ctx, false);
                     ui.close();
                 }
-                if ui
-                    .add(Button::new("Save As…").shortcut_text("Ctrl+Shift+S"))
-                    .clicked()
-                {
+                if ui.add(Button::new("Save Project As…")).clicked() {
                     self.save_project(ctx, true);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Import SLAL Dir…").clicked() {
-                    self.request_if_clean(PendingAction::ImportSLAL);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Export SLSB…").clicked() {
-                    self.request_export(ExportKind::SLSB);
-                    ui.close();
-                }
-                if ui.button("Export SLAL…").clicked() {
-                    self.request_export(ExportKind::SLAL);
-                    ui.close();
-                }
-                if ui.add(Button::new("Export Both…").shortcut_text("Ctrl+B")).clicked() {
-                    self.request_export(ExportKind::Both);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.add(Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
+                if ui.add(Button::new("Preferences…")).clicked() {
                     self.open_preferences();
                     ui.close();
                 }
-                ui.separator();
-                if ui.button("Quit").clicked() {
-                    if self.dirty {
-                        self.pending_after_confirm = Some(PendingAction::Quit);
-                        self.show_close_confirm = true;
-                    } else {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
+            });
+            ui.menu_button("Import", |ui| {
+                if ui.button("Import SLAL…").clicked() {
+                    self.request_if_clean(PendingAction::ImportSLAL);
+                    ui.close();
+                }
+                self.ostim_import_menu_item(ui);
+                if ui.button("Enrich FNIS…").clicked() {
+                    self.spawn_enrich_fnis();
                     ui.close();
                 }
             });
-            ui.menu_button("Enrich", |ui| {
-                if ui.button("FNIS…").clicked() {
-                    self.spawn_enrich_fnis();
+            ui.menu_button("Export", |ui| {
+                if ui.button("Export SLR…").clicked() {
+                    self.request_export(ui.ctx(), ExportKind::SLR);
+                    ui.close();
+                }
+                if ui.button("Export SLAL…").clicked() {
+                    self.request_export(ui.ctx(), ExportKind::SLAL);
+                    ui.close();
+                }
+                self.ostim_export_menu_item(ui);
+                if ui.button("Export All…").clicked() {
+                    self.request_export(ui.ctx(), ExportKind::All);
                     ui.close();
                 }
             });

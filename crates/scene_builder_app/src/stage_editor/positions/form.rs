@@ -60,7 +60,7 @@ pub(crate) fn render_position_form(
                                 Only the first event is called by SLP+; the rest follow it \
                                 automatically through Havok, so the stage plays them back to \
                                 back as one animation.\n\n\
-                                SLSB only: every file gets its own line in the FNIS list. SLAL \
+                                SLR only: every file gets its own line in the FNIS list. SLAL \
                                 export keeps just the first file, since SLAL has no per-stage \
                                 chaining.",
                             )
@@ -73,6 +73,7 @@ pub(crate) fn render_position_form(
                             ui.scope_id().with(("hkx_field", tab, 0usize)),
                             &mut pos.event[0],
                             hkx_index,
+                            false,
                         );
                         hkx_field::publish_hover(ui.ctx(), tab, 0, &resp);
                         if resp.pick_clicked {
@@ -102,6 +103,7 @@ pub(crate) fn render_position_form(
                                 ui.scope_id().with(("hkx_field", tab, i)),
                                 &mut pos.event[i],
                                 hkx_index,
+                                false,
                             );
                             hkx_field::publish_hover(ui.ctx(), tab, i, &resp);
                             if resp.pick_clicked {
@@ -216,7 +218,7 @@ pub(crate) fn render_position_form(
 
                 card_gap(ui);
 
-                // Position Tags (InterType + Custom via unified tag card): its own section
+                // Position Tags (InterType + Custom via unified tag card): its own section.
                 let clear_tags = section_box(
                     ui,
                     "Position Tags",

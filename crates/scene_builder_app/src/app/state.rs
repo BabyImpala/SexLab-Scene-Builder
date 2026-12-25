@@ -13,6 +13,8 @@ use super::history::PackHistory;
 use crate::config::constants;
 use crate::config::prefs::Prefs;
 use crate::graph::structs::GraphView;
+use crate::ostim::dialogs::OstimPick;
+use crate::ostim::state::OstimState;
 use crate::preferences::viewport::PrefsBridge;
 use crate::stage_editor::preview::snapshot::StageSnapshot;
 use crate::stage_editor::preview::state::HkxPreview;
@@ -34,6 +36,7 @@ pub(crate) enum DialogResult {
     EnrichFNIS(Vec<PathBuf>),
     PickSkeleton(PathBuf),
     PickSlateDir(PathBuf),
+    Ostim(OstimPick),
     PickPositionHkx {
         tab: usize,
         event_idx: usize,
@@ -46,6 +49,7 @@ pub(crate) enum PendingAction {
     New,
     Open,
     ImportSLAL,
+    ImportOstim,
     Quit,
 }
 
@@ -71,6 +75,7 @@ pub struct SceneBuilderApp {
     pub(crate) selected_scene: Option<NanoID>,
     pub(crate) selected_stage: Option<NanoID>,
     pub(crate) prefs: Prefs,
+    pub(crate) ostim: OstimState,
     /// Custom tags created this session; not persisted.
     pub(crate) custom_tags: Vec<String>,
     pub(crate) custom_position_tags: Vec<String>,
@@ -88,6 +93,8 @@ pub struct SceneBuilderApp {
     pub(crate) right_auto_collapsed: bool,
     pub(crate) bottom_auto_collapsed: bool,
     pub(crate) graph_views: HashMap<NanoID, GraphView>,
+    /// The link last edited in the nav editor and when, so a burst of edits is one undo step.
+    pub(crate) nav_edit_stamp: Option<(NanoID, NanoID, std::time::Instant)>,
     pub(crate) stage_editor: Option<StageEditorState>,
     pub(crate) stage_editor_viewport_id: Option<egui::ViewportId>,
     pub(crate) stage_editor_bridge: Option<Arc<Mutex<StageEditorBridge>>>,
@@ -151,7 +158,9 @@ impl SceneBuilderApp {
         let (dialog_tx, dialog_rx) = mpsc::channel();
         let package = Package::new();
         scene_builder_core::behavior_gen::set_keep_behavior_xml(prefs.keep_behavior_xml);
+        let ostim = OstimState::new(&prefs);
         Self {
+            ostim,
             saved: package.clone(),
             history: PackHistory::new(&package),
             package,
@@ -171,6 +180,7 @@ impl SceneBuilderApp {
             right_auto_collapsed: false,
             bottom_auto_collapsed: false,
             graph_views: HashMap::new(),
+            nav_edit_stamp: None,
             stage_editor: None,
             stage_editor_viewport_id: None,
             stage_editor_bridge: None,
@@ -336,9 +346,11 @@ impl SceneBuilderApp {
                 self.status = "New project".into();
                 self.slal_candidates.clear();
                 self.slal_candidate_idx = 0;
+                self.ostim.packs = Default::default();
             }
             PendingAction::Open => self.spawn_open_dialog(),
             PendingAction::ImportSLAL => self.spawn_slal_import_dialog(),
+            PendingAction::ImportOstim => self.spawn_ostim_import_dialog(),
             PendingAction::Quit => {}
         }
     }
@@ -410,6 +422,7 @@ impl SceneBuilderApp {
             super::console_win::hide();
         }
         self.prefs = Prefs::purge();
+        self.reload_ostim_library();
         self.prefs.theme.apply_theme(ctx);
         scene_builder_core::behavior_gen::set_keep_behavior_xml(self.prefs.keep_behavior_xml);
         // Forget egui's remembered panel widths so the default widths apply again.

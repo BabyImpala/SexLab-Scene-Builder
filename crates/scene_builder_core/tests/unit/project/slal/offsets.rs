@@ -18,6 +18,7 @@ fn stage_with_y(ys: &[f32]) -> Stage {
         positions,
         tags: vec![],
         extra: StageExtra::default(),
+        ostim: Default::default(),
     }
 }
 

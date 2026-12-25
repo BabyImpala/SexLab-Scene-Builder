@@ -104,8 +104,8 @@ pub fn palette() -> Palette {
 
         graph: GraphColors {
             bg: Color32::from_rgb(0xeb, 0xeb, 0xed),
-            edge: Color32::BLACK,
-            bidir_edge: Color32::from_rgb(0xd4, 0x6b, 0x08),
+            link: Color32::BLACK,
+            bidir_link: Color32::from_rgb(0xd4, 0x6b, 0x08),
             grid_dot: Color32::from_rgba_unmultiplied(33, 35, 48, 14),
             grid_major_line: Color32::from_rgba_unmultiplied(33, 35, 48, 10),
         },

@@ -3,7 +3,6 @@
 pub const APP_TITLE: &str = "SexLab Scene Builder";
 pub const LOCAL_DIR_NAME: &str = "SexLabSceneBuilder";
 
-pub const ZOOM_MIN: f32 = 0.25; // Minimum allowed zoom level.
 pub const ZOOM_MAX: f32 = 5.0; // Maximum allowed zoom level.
 pub const GRAPH_ZOOM_OUT_FACTOR: f32 = 0.8; // Zoom-out multiplier applied per toolbar button click.
 pub const GRAPH_ZOOM_IN_FACTOR: f32 = 1.2; // Zoom-in multiplier applied per toolbar button click.
@@ -13,16 +12,17 @@ pub const GRID_MIN_SCREEN_STEP: f32 = 20.0; // Minimum screen-space grid step be
 pub const GRID_MAX_STEP_MULTIPLIER: f32 = 64.0; // Maximum multiplier applied to the base grid step when coarsening.
 pub const GRID_DOT_RADIUS: f32 = 1.0; // Radius of each grid dot in screen pixels.
 pub const DEFAULT_GRID_COLS: usize = 4; // Default number of columns when laying out nodes in a grid.
-pub const MAX_STAGES_PER_ROW: usize = 7; // Maximum stages per row in auto-layout when no canvas width is known.
 
-pub const EDGE_STROKE_BASE: f32 = 1.6; // Edge stroke base width (un-zoomed).
-pub const BIDIR_EDGE_STROKE_BASE: f32 = 2.0; // Bidirectional edge stroke base width (un-zoomed).
-pub const EDGE_STROKE_ZOOM_MIN: f32 = 0.6; // Zoom clamp range for edge strokes.
-pub const EDGE_STROKE_ZOOM_MAX: f32 = 1.6;
-pub const EDGE_HIT_DIST: f32 = 6.0; // Maximum distance from edge path to register a hit.
+pub const LINK_STROKE_BASE: f32 = 1.6; // Link stroke base width (un-zoomed).
+pub const BIDIR_LINK_STROKE_BASE: f32 = 2.0; // Bidirectional link stroke base width (un-zoomed).
+pub const LINK_STROKE_ZOOM_MAX: f32 = 1.6; // Zoom cap for link strokes and arrowheads (no lower limit).
+pub const LINK_HIT_DIST: f32 = 6.0; // Maximum distance from link path to register a hit.
+pub const LINK_CULL_MARGIN: f32 = 24.0; // Screen margin around the canvas for drawing and hit-testing links.
 
 pub const DEFAULT_NODE_ORIGIN_X: f32 = 40.0; // Default X position for new nodes in the graph.
 pub const DEFAULT_NODE_ORIGIN_Y: f32 = 40.0; // Default Y position for new nodes in the graph.
+pub const NODE_TEXT_MIN_ZOOM: f32 = 0.2; // Below this zoom, node name, separator and link count are not drawn.
+pub const LINK_DRAW_MIN_ZOOM: f32 = 0.5; // Below this zoom, dragging a node border moves the node or pans; it does not draw a link.
 pub const NODE_CULL_MARGIN: f32 = 60.0; // Off-screen culling margin (world units * zoom) around each node.
 
 pub const FIT_VIEW_PADDING: f32 = 48.0; // Padding around content when fitting the view.
@@ -86,3 +86,6 @@ pub const INFO_FLAG_SUBMISSIVE: &str = "Submissive position, such as male in fem
 
 pub const INFO_MARK_AS_ROOT: &str = "Mark as root: this stage becomes the scene's starting point.\n\
     Every scene needs exactly one root stage.";
+
+/// Default name of the shared folder a unified export writes.
+pub const DEFAULT_OUTPUT_FOLDER: &str = "SLSB Output";

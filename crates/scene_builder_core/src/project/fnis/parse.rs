@@ -1,7 +1,6 @@
 //! Reads FNIS AnimList files. Writing is in [`super::write`].
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 /// One AnimList line's AnimObjects, keyed later by event name (lowercase).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -170,14 +169,7 @@ pub fn parse_fnis_footik_keys(text: &str) -> HashSet<String> {
     out
 }
 
-pub fn parse_fnis_list_file(path: &Path) -> Result<HashMap<String, FnisAnimObjects>, String> {
-    // FNIS AnimLists in the wild are often Windows-1252 / Latin-1, not strict UTF-8.
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&bytes);
-    Ok(parse_fnis_list(&text))
-}
-
-/// Matches a project event id against FNIS keys, with or without its SLSB hash prefix.
+/// Matches a project event id against FNIS keys, with or without its SLR hash prefix.
 pub fn lookup_fnis_objects<'a>(
     map: &'a HashMap<String, FnisAnimObjects>,
     event: &str,
@@ -201,7 +193,7 @@ pub fn lookup_fnis_objects_in<'a>(
     if let Some((k, v)) = map.get_key_value(&key) {
         return Some((k.as_str(), v));
     }
-    // SLSB events are often `{4-char-hash}{classicEvent}`
+    // SLR events are often `{4-char-hash}{classicEvent}`
     if let Some((k, v)) = key.get(4..).and_then(|rest| map.get_key_value(rest)) {
         return Some((k.as_str(), v));
     }
@@ -218,7 +210,7 @@ pub fn anim_objs_to_csv(objs: &[String]) -> String {
         .join(",")
 }
 
-/// FNIS option tokens that SLSB and the SLAL importer already control, so authors never repeat them in their
+/// FNIS option tokens that SLR and the SLAL importer already control, so authors never repeat them in their
 /// `-option,option` block. Same exclusion set as the converter, compared case-insensitively.
 const CONTROLLED_OPTIONS: &[&str] = &["avbhumanoidfootikdisable", "tn", "o", "a", "md"];
 

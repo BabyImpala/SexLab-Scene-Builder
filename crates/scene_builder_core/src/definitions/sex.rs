@@ -36,11 +36,6 @@ impl Sex {
             futa: true,
         }
     }
-
-    /// True when every gender is enabled.
-    pub fn is_all(&self) -> bool {
-        self.male && self.female && self.futa
-    }
 }
 
 impl EncodeBinary for Sex {

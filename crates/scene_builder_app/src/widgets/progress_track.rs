@@ -20,6 +20,7 @@ pub enum JobEvent {
         dirty: bool,
         slal_candidates: Vec<(PathBuf, String)>,
         slal_candidate_idx: usize,
+        ostim_packs: crate::ostim::state::OstimPacks,
     },
 }
 

@@ -7,16 +7,32 @@ mod tests;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::{fs, io};
+
+use regex::Regex;
 
 use super::super::animlist::parse_animlist;
 use super::super::paths::is_fnis_animlist_layout;
+use super::copy::copy_files;
 use super::index::HkxIndex;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HkxCopyReport {
     pub copied: usize,
     pub missing: Vec<String>,
+    /// Entries copied from a twin name because their own file was missing: `entry <- twin`.
+    pub fallbacks: Vec<String>,
+}
+
+/// The name a furniture variant's clip has without its `F`: `FlufyH_BoundReCowgirlF_S1_0` gives
+/// `FlufyH_BoundReCowgirl_S1_0`. The variant plays the same clip with an animobject, so the twin's
+/// file is the clip to use when the variant's own file is missing.
+pub fn furniture_twin(stem: &str) -> Option<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^(.+)F(_S\d+_\d+)$").expect("static regex is valid"));
+    let caps = re.captures(stem)?;
+    Some(format!("{}{}", &caps[1], &caps[2]))
 }
 
 pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<HkxCopyReport> {
@@ -27,6 +43,8 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
     let mut report = HkxCopyReport::default();
     let mut written: HashSet<PathBuf> = HashSet::new();
     let mut missing_seen: HashSet<String> = HashSet::new();
+    let mut fallback_seen: HashSet<String> = HashSet::new();
+    let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
 
     for list in lists {
         let Some(list_dir) = list.parent() else {
@@ -44,12 +62,22 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
             if stem.is_empty() {
                 continue;
             }
-            let Some(src) = index.lookup(stem) else {
+            let twin = furniture_twin(stem);
+            let found = index.lookup(stem).map(|src| (src, false)).or_else(|| {
+                let twin = twin.as_deref()?;
+                index.lookup(twin).map(|src| (src, true))
+            });
+            let Some((src, from_twin)) = found else {
                 if missing_seen.insert(stem.to_ascii_lowercase()) {
                     report.missing.push(stem.to_string());
                 }
                 continue;
             };
+            if from_twin && fallback_seen.insert(stem.to_ascii_lowercase()) {
+                report
+                    .fallbacks
+                    .push(format!("{stem} <- {}", twin.as_deref().unwrap_or_default()));
+            }
             let dest = clip_destination(list_dir, &line.file, stem);
             if !written.insert(dest.clone()) {
                 continue;
@@ -57,15 +85,11 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::copy(&src, &dest).map_err(|e| {
-                io::Error::new(
-                    e.kind(),
-                    format!("copy {} -> {}: {e}", src.display(), dest.display()),
-                )
-            })?;
-            report.copied += 1;
+            jobs.push((src, dest));
         }
     }
+    copy_files(&jobs)?;
+    report.copied = jobs.len();
     Ok(report)
 }
 

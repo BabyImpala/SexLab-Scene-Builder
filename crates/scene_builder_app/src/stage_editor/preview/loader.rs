@@ -87,6 +87,8 @@ pub(super) fn sync(sh: &Shared, st: &mut PreviewState, ctx: &Context) {
     }
     st.seen_snapshot = snap.version;
     st.seen_index = index_version;
+    st.speed = if snap.speed > 0.0 { snap.speed } else { 1.0 };
+    st.fixed_secs = snap.fixed_secs;
 
     // Any part that was shown or cached before can be reused (oldest first, so what is
     // left over can be cached in order).

@@ -1,20 +1,17 @@
 //! Preferences form: a sidebar of pages, plus the Apply / Cancel / OK footer.
 
-use egui::{Color32, Key, RichText};
+use egui::{Color32, RichText};
 
 use super::state::{PrefsAction, PrefsEditorState, PrefsPage};
 use crate::config::constants;
 use crate::config::prefs::{ExportScope, Prefs};
+use crate::ostim::setup::ostim_page;
 use crate::theme::mode::ThemePref;
 use crate::theme::{colors, sizing};
 
 /// Renders the form. Call inside a `CentralPanel` of the Preferences window's own viewport.
 pub(crate) fn prefs_form(ui: &mut egui::Ui, state: &mut PrefsEditorState) -> PrefsAction {
     let mut action = PrefsAction::None;
-
-    if !state.confirm_close && !state.confirm_reset && ui.input(|i| i.key_pressed(Key::Escape)) {
-        return PrefsAction::Cancel;
-    }
 
     egui::Panel::left("prefs_sidebar")
         .resizable(false)
@@ -45,6 +42,7 @@ pub(crate) fn prefs_form(ui: &mut egui::Ui, state: &mut PrefsEditorState) -> Pre
                 PrefsPage::Import => import(ui, state, &mut action),
                 PrefsPage::Export => export(ui, state),
                 PrefsPage::StageEditor => stage_editor(ui, state, &mut action),
+                PrefsPage::Ostim => ostim_page(ui, state, &mut action),
                 PrefsPage::Advanced => advanced(ui, state, &mut action),
                 PrefsPage::About => about(ui),
             });
@@ -79,7 +77,12 @@ fn footer(ui: &mut egui::Ui, dirty: bool, action: &mut PrefsAction) {
 }
 
 /// A setting: title and explanation on the left, its control on the right.
-fn row(ui: &mut egui::Ui, title: &str, description: &str, add_control: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn row(
+    ui: &mut egui::Ui,
+    title: &str,
+    description: &str,
+    add_control: impl FnOnce(&mut egui::Ui),
+) {
     let muted = colors::palette(ui.visuals().dark_mode).text_muted;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
         add_control(ui);
@@ -181,13 +184,14 @@ fn import(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAct
             "SLATE log folders",
             "Folders to read SLATE action logs from when importing an SLAL pack.",
             &mut state.draft.slate_log_dirs,
+            PrefsAction::PickSlateDir,
             action,
         );
     });
 }
 
 /// A path; shown in the warning colour when it no longer exists.
-fn path_label(ui: &mut egui::Ui, path: &str, exists: bool) {
+pub(crate) fn path_label(ui: &mut egui::Ui, path: &str, exists: bool) {
     let mut text = RichText::new(path).small();
     if !exists {
         text = text.color(colors::STATUS_YELLOW);
@@ -206,13 +210,14 @@ fn folder_list(
     title: &str,
     tip: &str,
     dirs: &mut Vec<String>,
+    pick: PrefsAction,
     action: &mut PrefsAction,
 ) {
     ui.horizontal(|ui| {
         ui.label(title).on_hover_text(tip);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.small_button("Add folder…").clicked() {
-                *action = PrefsAction::PickSlateDir;
+                *action = pick;
             }
         });
     });
@@ -252,16 +257,27 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
             );
         },
     );
+    row(
+        ui,
+        "Unified output folder",
+        "Folder that All packs (unified) creates in the location you choose.",
+        |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut state.draft.output_folder_name)
+                    .hint_text(constants::DEFAULT_OUTPUT_FOLDER),
+            );
+        },
+    );
     switch(
         ui,
-        "Include animation .hkx files",
-        "Makes a standalone pack by copying each event’s animation next to its AnimList. Files come from the HKX folders you imported or browsed to; missing ones are skipped and reported.",
+        "Include assets",
+        "Makes a standalone pack by copying each event’s animation next to its AnimList. Files come from the HKX folders you imported or browsed to; missing ones are skipped and reported. OStim exports also copy the source pack’s animation files.",
         &mut state.draft.include_hkx,
     );
     switch(
         ui,
         "Include project .json",
-        "Writes SKSE/SexLab/Registry/Source/{PackName}.slsb.json inside SLSB exports.",
+        "Writes {PackName}.slsb.json to the folder each format reads, or _projects when several formats are exported.",
         &mut state.draft.include_slsb_json,
     );
     switch(

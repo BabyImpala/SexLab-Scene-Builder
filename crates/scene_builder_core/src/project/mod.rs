@@ -4,6 +4,7 @@
 pub mod constants;
 pub mod fnis;
 pub mod io;
+pub mod ostim;
 pub mod package;
 pub mod slal;
 

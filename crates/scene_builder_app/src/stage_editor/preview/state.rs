@@ -73,7 +73,12 @@ pub(crate) struct PreviewState {
     pub active: usize,
     pub playing: bool,
     pub looping: bool,
+    /// Playhead in seconds of real time. Animations run at `speed` times that.
     pub time: f32,
+    /// Playback speed of the stage's default speed step.
+    pub speed: f32,
+    /// The stage's fixed length in seconds, 0 when off.
+    pub fixed_secs: f32,
     pub cam: Camera,
     /// Camera framing, with the number of drawn actors it was computed for.
     pub fit: Option<(usize, Fit)>,
@@ -94,6 +99,8 @@ impl PreviewState {
             playing: true,
             looping: true,
             time: 0.0,
+            speed: 1.0,
+            fixed_secs: 0.0,
             cam: Camera::default(),
             fit: None,
             chosen_skeleton: None,
@@ -111,11 +118,13 @@ impl PreviewState {
         }
     }
 
-    /// Length of the timeline: the active position's whole sequence, else the longest loaded one.
+    /// Length of the timeline in real seconds: the stage's fixed length when set, else the active
+    /// position's whole sequence (or the longest loaded one) at the playback speed.
     pub fn duration(&self) -> f32 {
         let bones = self.bones();
         let of = |a: &Actor| a.duration(bones);
-        self.actors
+        let clips = self
+            .actors
             .get(self.active)
             .and_then(of)
             .or_else(|| {
@@ -124,7 +133,14 @@ impl PreviewState {
                     .filter_map(of)
                     .fold(None, |m: Option<f32>, d| Some(m.map_or(d, |m| m.max(d))))
             })
-            .unwrap_or(0.0)
+            .unwrap_or(0.0);
+        if clips <= 0.0 {
+            0.0
+        } else if self.fixed_secs > 0.0 {
+            self.fixed_secs
+        } else {
+            clips / self.speed
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 
 pub mod scene;
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
@@ -33,6 +34,8 @@ pub struct Package {
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub hkx_dirs: IndexMap<String, String>,
     pub scenes: IndexMap<NanoID, Scene>,
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub ostim: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Package {
@@ -47,6 +50,7 @@ impl Package {
             prefix_hash: NanoID::new_prefix(),
             hkx_dirs: IndexMap::new(),
             scenes: IndexMap::new(),
+            ostim: Default::default(),
         }
     }
 
@@ -107,6 +111,7 @@ impl Package {
     pub fn load_from_path(path: PathBuf) -> Result<Package, String> {
         let mut pack = Package::from_file(fs::File::open(&path).map_err(|e| e.to_string())?)?;
         pack.pack_path = path;
+        pack.drop_stored_ostim_assets();
         Ok(pack)
     }
 
@@ -174,6 +179,37 @@ impl Package {
                 }
             })
             .collect()
+    }
+}
+
+impl Package {
+    /// Adds the scenes of `other`, a pack with the same AnimDir Name, to this package. Metadata this
+    /// package already has is kept. A scene id that is already here is skipped with a warning, and a
+    /// repeated scene name gets a count, as on import.
+    pub fn absorb(&mut self, other: Package, warnings: &mut Vec<String>) {
+        for (hkx, folder) in other.hkx_dirs {
+            self.hkx_dirs.entry(hkx).or_insert(folder);
+        }
+        self.absorb_ostim(other.ostim);
+        let mut names: HashSet<String> = self.scenes.values().map(|s| s.name.clone()).collect();
+        for (id, mut scene) in other.scenes {
+            if self.scenes.contains_key(&id) {
+                warnings.push(format!(
+                    "Skipped scene {} already in the package",
+                    scene.name
+                ));
+                continue;
+            }
+            let base = scene.name.clone();
+            let mut count = 1;
+            while !names.insert(scene.name.clone()) {
+                count += 1;
+                scene.name = format!("{base} ({count})");
+            }
+            scene.refresh_has_warnings();
+            self.scenes.insert(id, scene);
+        }
+        self.dedupe_stage_ids();
     }
 }
 

@@ -11,6 +11,10 @@ pub(crate) struct StageSnapshot {
     /// Actor scale of each position.
     pub scales: Vec<f32>,
     pub active_tab: usize,
+    /// The stage's fixed length in seconds, 0 when off.
+    pub fixed_secs: f32,
+    /// Playback speed of the stage's default speed step.
+    pub speed: f32,
     /// A suggestion hovered in a position's HKX dropdown, previewed in place of its field.
     pub hover: Option<(usize, usize, String)>,
     pub version: u64,
@@ -32,6 +36,16 @@ impl StageSnapshot {
         }
         if active_tab != self.active_tab {
             self.active_tab = active_tab;
+            changed = true;
+        }
+        let fixed_secs = stage.extra.fixed_len / 1000.0;
+        if fixed_secs != self.fixed_secs {
+            self.fixed_secs = fixed_secs;
+            changed = true;
+        }
+        let speed = stage.ostim_default_speed();
+        if speed != self.speed {
+            self.speed = speed;
             changed = true;
         }
         if changed {

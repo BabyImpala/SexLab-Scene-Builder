@@ -251,7 +251,7 @@ impl Builder {
             "MODE_LOOPING"
         };
         let clip_name = xml_escape(&format!("{}_{}", ctx.pack_name, line.file_stem()));
-        let anim_path = xml_escape(&format!(r"Animations\{}\{}", ctx.pack_name, line.file));
+        let anim_path = xml_escape(&format!(r"animations\{}\{}", ctx.pack_name, line.file));
         let state_name = xml_escape(&stage_event_name(ctx.seq, stage_index));
 
         let is_first = stage_index == 0;

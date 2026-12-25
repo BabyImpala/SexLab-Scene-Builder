@@ -1,11 +1,12 @@
-//! "Insert Stage" "+" buttons drawn on the graph canvas, one at the middle of every link.
+//! "Insert Stage" "+" buttons drawn on the graph canvas, one at the middle of every link. The two
+//! links of a two-way pair are drawn on top of each other, so the pair shares one.
 //! Start and sink nodes get no extra buttons of their own.
 
 use egui::{Color32, Pos2, Stroke, Vec2};
 use scene_builder_core::definitions::NanoID;
 
 use super::super::structs::GraphAction;
-use super::edges::polyline_point_at;
+use super::routing::polyline_point_at;
 use crate::theme::colors;
 
 /// Button radius in screen px at 100% zoom.
@@ -25,20 +26,21 @@ impl AddStageButton {
 }
 
 /// Work out one button per link, at the middle of its drawn path (screen space).
-/// `edge_paths` are the links as drawn this frame: (source, destination, screen path).
+/// `link_paths` are the links as drawn this frame: (source, destination, screen path).
 pub(crate) fn compute_add_stage_buttons(
     zoom: f32,
     rect: egui::Rect,
-    edge_paths: &[(NanoID, NanoID, Vec<Pos2>)],
+    link_paths: &[(NanoID, NanoID, Vec<Pos2>)],
 ) -> Vec<AddStageButton> {
-    let radius = BTN_RADIUS * zoom.clamp(0.7, 1.3);
+    let radius = BTN_RADIUS * zoom.min(1.3);
     let mut out: Vec<AddStageButton> = Vec::new();
-    for (from, to, path) in edge_paths {
-        // Two-way links are drawn on top of each other: nudge each button toward its own
-        // source so the pair doesn't stack on the same spot.
-        let two_way = edge_paths.iter().any(|(f, t, _)| f == to && t == from);
-        let t = if two_way { 0.38 } else { 0.5 };
-        let Some(center) = polyline_point_at(path, t) else {
+    for (from, to, path) in link_paths {
+        // A two-way pair gets one button; inserting there splits both directions.
+        let two_way = link_paths.iter().any(|(f, t, _)| f == to && t == from);
+        if two_way && from.0 > to.0 {
+            continue;
+        }
+        let Some(center) = polyline_point_at(path, 0.5) else {
             continue;
         };
         out.push(AddStageButton {

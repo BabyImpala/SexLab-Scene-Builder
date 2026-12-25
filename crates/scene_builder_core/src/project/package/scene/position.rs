@@ -84,6 +84,8 @@ pub struct Position {
     pub race: String,
     #[serde(skip_serializing, default)]
     pub scale: f32,
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub ostim: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Position {
@@ -104,13 +106,10 @@ impl Position {
             }),
             extra: Default::default(),
             scale: 1.0,
+            ostim: Default::default(),
         }
     }
 
-    /// All position (inter) tags on this position.
-    pub fn inter_tags(&self) -> Vec<InterType> {
-        self.tags.iter().filter_map(|t| InterType::parse(t)).collect()
-    }
     pub fn has_inter_tag(&self, tag: InterType) -> bool {
         self.tags.iter().any(|t| t == tag.as_str())
     }
@@ -134,6 +133,17 @@ impl Position {
     pub fn has_custom_tag(&self, tag: &str) -> bool {
         self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
     }
+    /// Strap-on, shared by SLAL (`strap_on`) and OStim.
+    pub fn has_strap_on(&self) -> bool {
+        self.slal_opts.strap_on || self.has_ostim_strap_on()
+    }
+
+    /// Sets both forms.
+    pub fn set_strap_on(&mut self, on: bool) {
+        self.slal_opts.strap_on = on;
+        self.set_ostim_strap_on(on);
+    }
+
     /// Add a custom tag; reserved position-tag names are rejected (no-op).
     pub fn add_custom_tag(&mut self, tag: &str) {
         let trimmed = tag.trim();
@@ -143,9 +153,6 @@ impl Position {
         if !self.has_custom_tag(trimmed) {
             self.tags.push(trimmed.to_string());
         }
-    }
-    pub fn remove_custom_tag(&mut self, tag: &str) {
-        self.tags.retain(|t| !t.eq_ignore_ascii_case(tag));
     }
 
     pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<(), String> {

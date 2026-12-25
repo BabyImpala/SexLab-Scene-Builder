@@ -9,6 +9,11 @@ pub(crate) fn try_validate(state: &mut StageEditorState) -> StageEditorAction {
         );
         return StageEditorAction::None;
     }
+    let stage_id = state.draft.ostim_id();
+    if stage_id.is_some_and(|id| state.is_stage_id_taken(id)) {
+        state.error = Some("Another stage already uses this Stage ID.".to_string());
+        return StageEditorAction::None;
+    }
     for (i, pos) in state.draft.positions.iter().enumerate() {
         let event0 = pos.event.first().map(|s| s.trim()).unwrap_or("");
         if event0.is_empty() {

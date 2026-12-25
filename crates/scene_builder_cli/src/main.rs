@@ -8,19 +8,21 @@ use log::{Log, error, info, warn};
 use scene_builder_core::behavior_gen;
 use scene_builder_core::behavior_gen::hkx;
 use scene_builder_core::behavior_gen::hkx::index::{HkxIndex, find_unresolved_events};
+use scene_builder_core::project::ostim::import::{discover, load_ostim_pack};
+use scene_builder_core::project::ostim::library::{self, OstimLibrary};
 use scene_builder_core::project::package::Package;
 use scene_builder_core::project::slal::discovery;
 use scene_builder_core::project::slal::import::SlalImportOptions;
 use scene_builder_core::project::{ExportKind, ExportOptions, ExportReport};
 
-/// Folder name the app uses for unified exports: `{out}/SLSB Conversions`.
-const UNIFIED_DIR: &str = "SLSB Conversions";
+/// The app's default folder name for unified exports: `{out}/SLSB Output`.
+const UNIFIED_DIR: &str = "SLSB Output";
 
 #[derive(Parser)]
 #[command(
     name = "scene_builder_cli",
     about = "CLI for SexLab Scene Builder",
-    long_about = "Convert SLAL packs into ready-to-install SLSB packs.\n\n\
+    long_about = "Convert SLAL packs into ready-to-install SLR packs.\n\n\
                   Every command takes its input as the first argument; `convert` writes to -o/--out.\n\
                   INPUT can be a SLAL .json or a folder with one or more SLAL packs."
 )]
@@ -35,7 +37,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Convert SLAL pack(s) into SLSB pack(s) ready to install
+    /// Convert SLAL pack(s) into SLR pack(s) ready to install
     Convert {
         /// SLAL .json, or a folder containing SLAL packs (an .slsb.json project also works)
         input: PathBuf,
@@ -143,19 +145,26 @@ impl ImportArgs {
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
     /// SexLab P+ project (default)
-    Slsb,
+    #[value(alias = "slsb")]
+    Slr,
     /// Legacy SLAL (linear scenes only)
     Slal,
-    /// Both; written to {pack}/SLSB and {pack}/SLAL
+    /// Both; written to {pack}/SLR and {pack}/SLAL
     Both,
+    /// OStim node files, animations and pack files
+    Ostim,
+    /// SLR, SLAL and OStim, each in its own folder
+    All,
 }
 
 impl From<Format> for ExportKind {
     fn from(f: Format) -> Self {
         match f {
-            Format::Slsb => ExportKind::SLSB,
+            Format::Slr => ExportKind::SLR,
             Format::Slal => ExportKind::SLAL,
             Format::Both => ExportKind::Both,
+            Format::Ostim => ExportKind::OStim,
+            Format::All => ExportKind::All,
         }
     }
 }
@@ -163,21 +172,28 @@ impl From<Format> for ExportKind {
 #[derive(Args)]
 struct OutputArgs {
     /// Pack type to write
-    #[arg(short, long, value_enum, default_value_t = Format::Slsb)]
+    #[arg(short, long, value_enum, default_value_t = Format::Slr)]
     format: Format,
-    /// Put every pack in one shared "SLSB Conversions" folder instead of one folder each
+    /// Put every pack in one shared "SLSB Output" folder instead of one folder each
     #[arg(short, long)]
     unified: bool,
-    /// Copy each event's animation .hkx into the pack
+    /// Copy each event's animation .hkx into the pack. OStim exports also copy the source pack's
+    /// animation files
     #[arg(long)]
-    include_hkx: bool,
+    include_assets: bool,
     /// Extra folder to search for .hkx files (repeatable). A SLAL input's own folder is
     /// always searched. Events with no .hkx are reported as warnings.
     #[arg(long = "hkx-dir", value_name = "DIR")]
     hkx_dirs: Vec<PathBuf>,
-    /// Also write the project .json (SKSE/SexLab/Registry/Source) into SLSB packs
+    /// Also write each pack's project .slsb.json where its format reads it (`_projects` when several formats)
     #[arg(long)]
     project_json: bool,
+    /// OStim node id that leads into every scene of an OStim export (repeatable)
+    #[arg(long = "entry", value_name = "ID")]
+    entries: Vec<String>,
+    /// OStim Standalone's install folder, required for OStim exports
+    #[arg(long, value_name = "DIR")]
+    ostim_dir: Option<PathBuf>,
 }
 
 struct PackRef {
@@ -199,6 +215,10 @@ enum Source {
         hkx_roots: Vec<PathBuf>,
     },
     Project(PackRef),
+    Ostim {
+        packs: Vec<PackRef>,
+        root: PathBuf,
+    },
 }
 
 fn file_stem(path: &Path) -> String {
@@ -221,6 +241,20 @@ fn is_slal_json(path: &Path) -> bool {
 }
 
 fn classify(input: &Path, wanted: &[String]) -> Result<Source, String> {
+    if let Some(dirs) = discover::find_packs(input).map_err(|e| e.to_string())? {
+        let packs = dirs
+            .into_iter()
+            .map(|path| {
+                let name = file_stem(&path);
+                let name = path.file_name().map_or(name, |n| n.to_string_lossy().into_owned());
+                PackRef { path, name }
+            })
+            .collect();
+        return Ok(Source::Ostim {
+            packs: select_packs(packs, wanted)?,
+            root: input.to_path_buf(),
+        });
+    }
     if input.is_dir() {
         let paths = discovery::find_all_slal_jsons(input)?;
         let packs: Vec<PackRef> = paths.into_iter().map(PackRef::new).collect();
@@ -241,7 +275,8 @@ fn classify(input: &Path, wanted: &[String]) -> Result<Source, String> {
     let is_project_name = input
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".slsb.json"));
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|n| n.ends_with(".slsb.json") || n.ends_with(".slsb.json"));
     if !is_project_name && is_slal_json(input) {
         return Ok(Source::Slal {
             packs: vec![PackRef::new(input.to_path_buf())],
@@ -282,7 +317,7 @@ fn each_package(
 ) -> Result<(), String> {
     let options = import.options()?;
     let refs: Vec<&PackRef> = match source {
-        Source::Slal { packs, .. } => packs.iter().collect(),
+        Source::Slal { packs, .. } | Source::Ostim { packs, .. } => packs.iter().collect(),
         Source::Project(p) => vec![p],
     };
     let total = refs.len();
@@ -297,6 +332,7 @@ fn each_package(
             Source::Project(_) => fs::File::open(&r.path)
                 .map_err(|e| e.to_string())
                 .and_then(Package::from_file),
+            Source::Ostim { .. } => load_ostim_pack(&r.path),
         };
         if let Err(e) = loaded.and_then(|pkg| f(r, pkg)) {
             error!("{}: {e}", r.name);
@@ -358,27 +394,41 @@ fn convert(
 ) -> Result<(), String> {
     let source = classify(&input, &import.packs)?;
     let kind: ExportKind = args.format.into();
-    if args.project_json && args.format == Format::Slal {
-        warn!("--project-json only applies to SLSB packs; ignoring it");
-    }
 
     // A SLAL input's own folder is always searched, like in the app.
     let mut roots = args.hkx_dirs.clone();
     if let Source::Slal { hkx_roots, .. } = &source {
         roots.extend(hkx_roots.iter().cloned());
     }
-    if args.include_hkx && roots.is_empty() {
-        return Err("--include-hkx needs a folder with .hkx files: add --hkx-dir <DIR>".into());
+    if let Source::Ostim { root, .. } = &source {
+        roots.push(root.clone());
     }
-    let wants_index = args.include_hkx || !args.hkx_dirs.is_empty();
+    if args.include_assets && roots.is_empty() {
+        return Err("--include-assets needs a folder with .hkx files: add --hkx-dir <DIR>".into());
+    }
+    let wants_index = args.include_assets || !args.hkx_dirs.is_empty();
     let index = if wants_index {
         Some(index_hkx_roots(&roots)?)
     } else {
         None
     };
 
+    let ostim = if matches!(kind, ExportKind::OStim | ExportKind::All) {
+        let dir = args
+            .ostim_dir
+            .as_deref()
+            .filter(|dir| library::is_install(dir))
+            .ok_or(
+                "OStim exports need --ostim-dir <DIR>, the OStim Standalone folder with OStim.esp",
+            )?;
+        OstimLibrary::scan(Some(dir))
+    } else {
+        OstimLibrary::default()
+    };
+
     let opts = ExportOptions {
-        include_hkx: if args.include_hkx {
+        ostim,
+        include_hkx: if args.include_assets {
             index.clone()
         } else {
             None
@@ -391,7 +441,8 @@ fn convert(
     let mut report = ExportReport::default();
     let mut exported = 0usize;
 
-    let result = each_package(&source, &import, |_, pkg| {
+    let result = each_package(&source, &import, |_, mut pkg| {
+        pkg.set_ostim_entry_nodes(&args.entries);
         if let Some(index) = &index {
             warn_unresolved_hkx(&pkg, index);
         }
@@ -405,7 +456,7 @@ fn convert(
         Ok(())
     });
 
-    if args.include_hkx {
+    if args.include_assets {
         println!("Included {} animation .hkx file(s)", report.hkx_copied);
         if !report.hkx_missing.is_empty() {
             println!("No .hkx found for {} event(s)", report.hkx_missing.len());
@@ -429,6 +480,12 @@ fn list(input: PathBuf) -> Result<(), String> {
             }
         }
         Source::Project(p) => println!("{} is an SLSB project ({})", p.path.display(), p.name),
+        Source::Ostim { packs, .. } => {
+            println!("{} OStim pack(s) found:", packs.len());
+            for p in &packs {
+                println!("  {}  ({})", p.name, p.path.display());
+            }
+        }
     }
     Ok(())
 }

@@ -62,6 +62,7 @@ fn unresolved_in_stage_skips_empty_and_known_stems() {
         positions: vec![p0, p1],
         tags: vec![],
         extra: StageExtra::default(),
+        ostim: Default::default(),
     };
 
     let mut out = Vec::new();

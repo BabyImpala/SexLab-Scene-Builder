@@ -9,6 +9,7 @@ use scene_builder_core::{Progress, project};
 use super::state::{DialogResult, ExportConfirm, SceneBuilderApp};
 use crate::config::constants;
 use crate::config::prefs::ExportScope;
+use crate::ostim::export::{drop_option_folders, load_ostim_candidate};
 use crate::widgets::progress_track::{ChannelProgress, JobEvent, JobUi};
 use crate::widgets::toasts::ToastKind;
 
@@ -63,7 +64,10 @@ impl SceneBuilderApp {
         }
     }
 
-    pub(crate) fn request_export(&mut self, kind: project::ExportKind) {
+    pub(crate) fn request_export(&mut self, ctx: &Context, kind: project::ExportKind) {
+        if !self.ostim_export_ready(ctx, kind) {
+            return;
+        }
         if self.prefs.hide_export_clip_tip || self.prefs.include_hkx {
             self.spawn_export_dialog(kind);
         } else {
@@ -79,9 +83,14 @@ impl SceneBuilderApp {
         let write_roots = if self.prefs.export_scope == ExportScope::AllUnified {
             let root = self.unified_root(&path);
             match kind {
-                project::ExportKind::Both => vec![root.join("SLSB"), root.join("SLAL")],
+                project::ExportKind::Both => vec![root.join("SLR"), root.join("SLAL")],
+                project::ExportKind::All => {
+                    vec![root.join("SLR"), root.join("SLAL"), root.join("OStim")]
+                }
                 _ => vec![root],
             }
+        } else if let Some(roots) = self.ostim_write_roots(&path) {
+            roots
         } else {
             self.package.resolve_export_paths(&path, kind).1
         };
@@ -97,31 +106,52 @@ impl SceneBuilderApp {
         }
     }
 
-    // Shared folder for the unified export: {parent}/SLSB Conversions.
+    // Shared folder for the unified export: {parent}/{output folder name}.
     fn unified_root(&self, parent: &std::path::Path) -> PathBuf {
-        parent.join("SLSB Conversions")
+        let name = self.prefs.output_folder_name.trim();
+        let mut parts = std::path::Path::new(name).components();
+        // Anything but a single folder name falls back to the default.
+        let single = matches!(
+            (parts.next(), parts.next()),
+            (Some(std::path::Component::Normal(_)), None)
+        );
+        parent.join(if single {
+            name
+        } else {
+            constants::DEFAULT_OUTPUT_FOLDER
+        })
     }
 
     pub(crate) fn start_export(&mut self, parent: PathBuf, kind: project::ExportKind) {
-        let pack = self.package.clone();
+        let mut pack = self.package.clone();
         let unified = self.prefs.export_scope == ExportScope::AllUnified;
         // Unified: every pack soft-merges into this one folder instead of its own.
         let shared_root = unified.then(|| self.unified_root(&parent));
         // With "All projects", the other entries of the project dropdown are exported too.
-        let others: Vec<(PathBuf, String)> = if self.prefs.export_scope != ExportScope::Selected {
-            self.slal_candidates
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != self.slal_candidate_idx)
-                .map(|(_, c)| c.clone())
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let ostim_batch = self.ostim_export_batch();
+        let ostim = ostim_batch.is_some();
+        // Each entry is one package: an OStim AnimDir group, or a single SLAL pack.
+        let (current_folder, others): (Option<String>, Vec<(Vec<PathBuf>, String)>) =
+            match ostim_batch {
+                Some(batch) => (batch.current_folder, batch.others),
+                None if self.prefs.export_scope == ExportScope::Selected => (None, Vec::new()),
+                None => {
+                    let others = self
+                        .slal_candidates
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != self.slal_candidate_idx)
+                        .map(|(_, (path, name))| (vec![path.clone()], name.clone()))
+                        .collect();
+                    (None, others)
+                }
+            };
+        self.add_ostim_hkx_root();
         let options = self.slal_import_options();
         let export_opts = project::ExportOptions {
             include_hkx: self.prefs.include_hkx.then(|| self.hkx_index.clone()),
             include_slsb_json: self.prefs.include_slsb_json,
+            ostim: self.ostim.library.clone(),
         };
         let tx = self.job_tx.clone();
         self.job = JobUi {
@@ -142,7 +172,12 @@ impl SceneBuilderApp {
 
             progress.set_message("Writing the selected project…");
             progress.set_fraction(constants::PROGRESS_EXPORT_WRITING);
-            match export_pack(&pack, &parent, shared_root.as_deref(), kind, &export_opts) {
+            if ostim {
+                drop_option_folders(&mut pack);
+            }
+            let folder = current_folder.as_deref();
+            let shared = shared_root.as_deref();
+            match export_pack(&pack, &parent, shared, folder, kind, &export_opts) {
                 Ok((root, r)) => {
                     exported += 1;
                     last_root = root;
@@ -158,11 +193,18 @@ impl SceneBuilderApp {
                     constants::PROGRESS_EXPORT_WRITING
                         + (1.0 - constants::PROGRESS_EXPORT_WRITING) * done,
                 );
-                let result =
-                    project::package::Package::import_slal_pack_with(path.clone(), None, &options)
-                        .and_then(|other| {
-                            export_pack(&other, &parent, shared_root.as_deref(), kind, &export_opts)
-                        });
+                let imported = if ostim {
+                    load_ostim_candidate(path)
+                } else {
+                    // A SLAL entry is always one folder.
+                    let slal_path = path.first().cloned().unwrap_or_default();
+                    project::package::Package::import_slal_pack_with(slal_path, None, &options)
+                };
+                let folder = ostim.then_some(name.as_str());
+                let result = imported.and_then(|other| {
+                    let shared = shared_root.as_deref();
+                    export_pack(&other, &parent, shared, folder, kind, &export_opts)
+                });
                 match result {
                     Ok((root, r)) => {
                         exported += 1;
@@ -177,6 +219,13 @@ impl SceneBuilderApp {
             progress.set_message("Done");
             let hkx_note = if export_opts.include_hkx.is_some() {
                 let mut note = format!(" {} animation file(s) included.", report.hkx_copied);
+                if !report.hkx_fallbacks.is_empty() {
+                    note.push_str(&format!(
+                        " {} event(s) use the file of their non-F twin: {}.",
+                        report.hkx_fallbacks.len(),
+                        report.hkx_fallbacks.join(", "),
+                    ));
+                }
                 if !report.hkx_missing.is_empty() {
                     note.push_str(&format!(
                         " No .hkx found for {} event(s): {}.",
@@ -292,6 +341,7 @@ impl SceneBuilderApp {
                         dirty: false, // Fresh SLAL import: new baseline, not an unsaved edit.
                         slal_candidates: candidates,
                         slal_candidate_idx: 0,
+                        ostim_packs: Default::default(),
                     });
                 }
                 Err(e) => {
@@ -332,6 +382,7 @@ impl SceneBuilderApp {
                         dirty: false,
                         slal_candidates: candidates,
                         slal_candidate_idx: idx,
+                        ostim_packs: Default::default(),
                     });
                 }
                 Err(e) => {
@@ -352,6 +403,7 @@ impl SceneBuilderApp {
         let mut pack = self.package.clone();
         let candidates = self.slal_candidates.clone();
         let candidate_idx = self.slal_candidate_idx;
+        let ostim_packs = self.ostim.packs.clone();
         let tx = self.job_tx.clone();
         self.job = JobUi {
             active: true,
@@ -372,6 +424,7 @@ impl SceneBuilderApp {
                         dirty: true, // Enrich-in-place modifies the working package.
                         slal_candidates: candidates,
                         slal_candidate_idx: candidate_idx,
+                        ostim_packs,
                     });
                 }
                 Err(e) => {
@@ -412,6 +465,7 @@ impl SceneBuilderApp {
                     dirty,
                     slal_candidates,
                     slal_candidate_idx,
+                    ostim_packs,
                 } => {
                     let t0 = std::time::Instant::now();
                     self.package = package;
@@ -423,6 +477,7 @@ impl SceneBuilderApp {
                     self.reset_edit_history();
                     self.slal_candidates = slal_candidates;
                     self.slal_candidate_idx = slal_candidate_idx;
+                    self.ostim.packs = ostim_packs;
                     self.job.active = false;
                     self.close_stage_editor();
                     self.status = message;
@@ -447,6 +502,7 @@ impl SceneBuilderApp {
                         self.reset_edit_history();
                         self.slal_candidates.clear();
                         self.slal_candidate_idx = 0;
+                        self.ostim.packs = Default::default();
                         self.close_stage_editor();
                         self.status = format!("Opened {}", self.package.pack_path.display());
                         if let Some(id) = self.package.scenes.keys().next().cloned() {
@@ -533,6 +589,7 @@ impl SceneBuilderApp {
                         ctx.request_repaint_of(vp);
                     }
                 }
+                DialogResult::Ostim(pick) => self.handle_ostim_pick(ctx, pick),
                 DialogResult::Cancelled => {}
             }
             ctx.request_repaint();
@@ -540,18 +597,20 @@ impl SceneBuilderApp {
     }
 }
 
-/// Writes one project under `parent/{PackName}`; returns the folder it wrote to.
+/// Writes one project under `parent/{folder or PackName}`; returns the folder it wrote to.
 fn export_pack(
     pack: &project::package::Package,
     parent: &std::path::Path,
     shared_root: Option<&std::path::Path>,
+    folder: Option<&str>,
     kind: project::ExportKind,
     opts: &project::ExportOptions,
 ) -> Result<(PathBuf, project::ExportReport), String> {
-    // Shared root if given, else the usual parent/{PackName}.
-    let root = match shared_root {
-        Some(r) => r.to_path_buf(),
-        None => pack.resolve_export_paths(parent, kind).0,
+    // Shared root if given, else the named folder, else the usual parent/{PackName}.
+    let root = match (shared_root, folder) {
+        (Some(root), _) => root.to_path_buf(),
+        (None, Some(folder)) => parent.join(folder),
+        (None, None) => pack.resolve_export_paths(parent, kind).0,
     };
     let report = pack.export_into(&root, kind, opts)?;
     Ok((root, report))

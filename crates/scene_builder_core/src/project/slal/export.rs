@@ -289,7 +289,7 @@ pub fn scene_to_slal_animation_with(
                     stage_obj[key] = slal_number(value);
                 }
             }
-            if pos.slal_opts.strap_on || strap_on {
+            if pos.has_strap_on() || strap_on {
                 stage_obj["strap_on"] = serde_json::json!(true);
             }
             if pos.slal_opts.open_mouth {

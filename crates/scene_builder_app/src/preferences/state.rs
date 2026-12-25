@@ -11,6 +11,7 @@ pub(crate) struct PrefsDraft {
     pub show_console: bool,
     pub keep_behavior_xml: bool,
     pub export_scope: ExportScope,
+    pub output_folder_name: String,
     pub include_hkx: bool,
     pub include_slsb_json: bool,
     pub show_export_clip_tip: bool,
@@ -21,6 +22,7 @@ pub(crate) struct PrefsDraft {
     pub enforce_official_tags: bool,
     pub apply_slate_tags: bool,
     pub improve_action_tags: bool,
+    pub ostim_dir: Option<String>,
 }
 
 impl PrefsDraft {
@@ -30,6 +32,7 @@ impl PrefsDraft {
             show_console: p.show_console,
             keep_behavior_xml: p.keep_behavior_xml,
             export_scope: p.export_scope,
+            output_folder_name: p.output_folder_name.clone(),
             include_hkx: p.include_hkx,
             include_slsb_json: p.include_slsb_json,
             show_export_clip_tip: !p.hide_export_clip_tip,
@@ -40,6 +43,7 @@ impl PrefsDraft {
             enforce_official_tags: p.enforce_official_tags,
             apply_slate_tags: p.apply_slate_tags,
             improve_action_tags: p.improve_action_tags,
+            ostim_dir: p.ostim_dir.clone(),
         }
     }
 
@@ -49,6 +53,7 @@ impl PrefsDraft {
         p.show_console = self.show_console;
         p.keep_behavior_xml = self.keep_behavior_xml;
         p.export_scope = self.export_scope;
+        p.output_folder_name = self.output_folder_name.clone();
         p.include_hkx = self.include_hkx;
         p.include_slsb_json = self.include_slsb_json;
         p.hide_export_clip_tip = !self.show_export_clip_tip;
@@ -59,6 +64,7 @@ impl PrefsDraft {
         p.enforce_official_tags = self.enforce_official_tags;
         p.apply_slate_tags = self.apply_slate_tags;
         p.improve_action_tags = self.improve_action_tags;
+        p.ostim_dir = self.ostim_dir.clone();
     }
 }
 
@@ -84,6 +90,7 @@ pub(crate) enum PrefsAction {
     ResetAll,
     PickSkeleton,
     PickSlateDir,
+    PickOstimDir,
     OpenDataDir,
     OpenLogFile,
 }
@@ -94,16 +101,18 @@ pub(crate) enum PrefsPage {
     Import,
     Export,
     StageEditor,
+    Ostim,
     Advanced,
     About,
 }
 
 impl PrefsPage {
-    pub const ALL: [PrefsPage; 6] = [
+    pub const ALL: [PrefsPage; 7] = [
         Self::General,
         Self::Import,
         Self::Export,
         Self::StageEditor,
+        Self::Ostim,
         Self::Advanced,
         Self::About,
     ];
@@ -114,6 +123,7 @@ impl PrefsPage {
             Self::Import => "Import",
             Self::Export => "Export",
             Self::StageEditor => "Stage Editor",
+            Self::Ostim => "OStim",
             Self::Advanced => "Advanced",
             Self::About => "About",
         }

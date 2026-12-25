@@ -1,8 +1,11 @@
 use egui::RichText;
 use scene_builder_core::definitions::NanoID;
+use scene_builder_core::project::package::scene::Scene;
 
 use crate::app::state::SceneBuilderApp;
 use crate::config::constants;
+use crate::ostim::menu::ostim_json_menu_item;
+use crate::ostim::scene_list::{addon_label, ostim_only_section};
 use crate::theme::{colors, sizing};
 use crate::widgets::panel_collapse::{self, Chevron};
 
@@ -47,12 +50,23 @@ impl SceneBuilderApp {
         let muted = colors::text_muted(ui.visuals().dark_mode);
 
         if self.slal_candidates.len() > 1 {
-            self.slal_candidate_dropdown(ui, full);
+            let names = self.slal_candidates.iter().map(|(_, name)| name.clone()).collect();
+            let current = self.slal_candidate_idx;
+            if let Some(idx) = self.candidate_dropdown(ui, full, names, current) {
+                self.switch_slal_candidate(idx);
+            }
+        } else {
+            self.ostim_pack_dropdown(ui, full);
         }
+
+        addon_label(ui, &self.package, muted);
+
+        // SLAL and OStim imports use the AnimDir Name as the FNIS folder; normal projects hide it.
+        let show_anim_dir = !self.slal_candidates.is_empty() || self.package.has_ostim_data();
 
         let mut changed = false;
         let mut fields = vec![(&mut self.package.pack_name, "Package Name")];
-        if !self.slal_candidates.is_empty() {
+        if show_anim_dir {
             fields.push((&mut self.package.anim_dir_name, "AnimDir Name"));
         }
         fields.push((&mut self.package.pack_author, "Author Name"));
@@ -87,13 +101,8 @@ impl SceneBuilderApp {
         );
 
         let mut to_delete: Option<NanoID> = None;
+        let mut to_export: Option<NanoID> = None;
         let mut to_select: Option<NanoID> = None;
-        let count = self.package.scenes.len();
-        let header = if count > 0 {
-            format!("Scenes ({count})")
-        } else {
-            "Scenes".to_string()
-        };
         let query = self.scene_search.to_lowercase();
         let mut scenes: Vec<_> = self
             .package
@@ -113,6 +122,13 @@ impl SceneBuilderApp {
             let words: Vec<_> = label.split_whitespace().collect();
             words.join(" ").to_lowercase()
         });
+        let (slr_scenes, ostim_only): (Vec<_>, Vec<_>) =
+            scenes.into_iter().partition(|(_, scene, _)| !scene.is_ostim_only());
+        let header = if slr_scenes.is_empty() {
+            "Scenes".to_string()
+        } else {
+            format!("Scenes ({})", slr_scenes.len())
+        };
 
         let mut scroll_rect = ui.available_rect_before_wrap();
         scroll_rect.max.x += f32::from(sizing::PANEL_MARGIN);
@@ -127,71 +143,47 @@ impl SceneBuilderApp {
                 egui::CollapsingHeader::new(RichText::new(header).strong())
                     .default_open(true)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = sizing::SCENE_LIST_ROW_GAP;
-                        ui.spacing_mut().button_padding.y = sizing::SCENE_LIST_PAD_Y;
-                        let top = ui.cursor().top();
-                        let mut row_centers = Vec::with_capacity(scenes.len());
-                        for (id, scene, label) in &scenes {
-                            let id = *id;
-                            let selected = self.selected_scene.as_ref() == Some(id);
-                            let tint_slot = ui.painter().add(egui::Shape::Noop);
-                            let row = ui.horizontal(|ui| {
-                                // Long scene names get an ellipsis instead of widening the panel.
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                                let resp =
-                                    ui.selectable_label(selected, label).on_hover_text(label);
-                                if resp.clicked() {
-                                    to_select = Some(id.clone());
-                                }
-                                resp.context_menu(|ui| {
-                                    if ui.button("Edit").clicked() {
-                                        to_select = Some(id.clone());
-                                        ui.close();
-                                    }
-                                    if ui
-                                        .button(RichText::new("Delete").color(colors::BTN_DANGER))
-                                        .clicked()
-                                    {
-                                        to_delete = Some(id.clone());
-                                        ui.close();
-                                    }
-                                });
-                            });
-                            if scene.has_warnings {
-                                let mut tint_rect = row.response.rect;
-                                tint_rect.max.x = ui.max_rect().right();
-                                ui.painter().set(
-                                    tint_slot,
-                                    egui::Shape::rect_filled(
-                                        tint_rect,
-                                        3.0,
-                                        colors::STATUS_YELLOW.gamma_multiply(0.14),
-                                    ),
-                                );
-                            }
-                            row_centers.push(row.response.rect.center().y);
-                        }
-                        paint_branches(ui, top, &row_centers);
+                        scene_rows(
+                            ui,
+                            &slr_scenes,
+                            self.selected_scene.as_ref(),
+                            &mut to_select,
+                            &mut to_delete,
+                            &mut to_export,
+                        );
                     });
+                ostim_only_section(
+                    ui,
+                    &ostim_only,
+                    self.selected_scene.as_ref(),
+                    &mut to_select,
+                    &mut to_delete,
+                    &mut to_export,
+                );
             });
 
         if let Some(id) = to_select {
             self.select_scene(id);
+        }
+        if let Some(id) = to_export {
+            self.request_ostim_json(ui.ctx(), id);
         }
         if let Some(id) = to_delete {
             self.confirm_delete_scene = Some(id);
         }
     }
 
-    /// Dropdown to switch between SLAL packs found in the same folder import. Disabled while
+    /// Dropdown to switch between SLAL or OStim packs found in the same folder import. Disabled while
     /// there are unsaved changes (save first), same pattern as the stage editor's stage switcher.
-    fn slal_candidate_dropdown(&mut self, ui: &mut egui::Ui, width: f32) {
+    pub(crate) fn candidate_dropdown(
+        &self,
+        ui: &mut egui::Ui,
+        width: f32,
+        names: Vec<String>,
+        current: usize,
+    ) -> Option<usize> {
         const DIRTY_TIP: &str = "Save your changes before switching packs";
-        let shown = self
-            .slal_candidates
-            .get(self.slal_candidate_idx)
-            .map(|(_, name)| name.clone())
-            .unwrap_or_default();
+        let shown = names.get(current).cloned().unwrap_or_default();
         let dirty = self.dirty;
         let dark = ui.visuals().dark_mode;
         let mut picked = None;
@@ -219,10 +211,8 @@ impl SceneBuilderApp {
                     .selected_text(shown_text)
                     .width(width)
                     .show_ui(ui, |ui| {
-                        for (i, (_, name)) in self.slal_candidates.iter().enumerate() {
-                            if ui.selectable_label(self.slal_candidate_idx == i, name).clicked()
-                                && self.slal_candidate_idx != i
-                            {
+                        for (i, name) in names.iter().enumerate() {
+                            if ui.selectable_label(current == i, name).clicked() && current != i {
                                 picked = Some(i);
                             }
                         }
@@ -232,11 +222,64 @@ impl SceneBuilderApp {
                 }
             });
         });
-        if let Some(idx) = picked {
-            self.switch_slal_candidate(idx);
-        }
         ui.add_space(ui.spacing().item_spacing.y);
+        picked
     }
+}
+
+pub(crate) type SceneRow<'a> = (&'a NanoID, &'a Scene, String);
+
+/// One selectable row per scene, with its context menu and the tree guide.
+pub(crate) fn scene_rows(
+    ui: &mut egui::Ui,
+    rows: &[SceneRow],
+    selected_scene: Option<&NanoID>,
+    to_select: &mut Option<NanoID>,
+    to_delete: &mut Option<NanoID>,
+    to_export: &mut Option<NanoID>,
+) {
+    ui.spacing_mut().item_spacing.y = sizing::SCENE_LIST_ROW_GAP;
+    ui.spacing_mut().button_padding.y = sizing::SCENE_LIST_PAD_Y;
+    let top = ui.cursor().top();
+    let mut row_centers = Vec::with_capacity(rows.len());
+    for (id, scene, label) in rows {
+        let id = *id;
+        let selected = selected_scene == Some(id);
+        let tint_slot = ui.painter().add(egui::Shape::Noop);
+        let row = ui.horizontal(|ui| {
+            // Long scene names get an ellipsis instead of widening the panel.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            let resp = ui.selectable_label(selected, label).on_hover_text(label);
+            if resp.clicked() {
+                *to_select = Some(id.clone());
+            }
+            resp.context_menu(|ui| {
+                if ui.button("Edit").clicked() {
+                    *to_select = Some(id.clone());
+                    ui.close();
+                }
+                ostim_json_menu_item(ui, id, to_export);
+                if ui.button(RichText::new("Delete").color(colors::BTN_DANGER)).clicked() {
+                    *to_delete = Some(id.clone());
+                    ui.close();
+                }
+            });
+        });
+        if scene.has_warnings {
+            let mut tint_rect = row.response.rect;
+            tint_rect.max.x = ui.max_rect().right();
+            ui.painter().set(
+                tint_slot,
+                egui::Shape::rect_filled(
+                    tint_rect,
+                    3.0,
+                    colors::STATUS_YELLOW.gamma_multiply(0.14),
+                ),
+            );
+        }
+        row_centers.push(row.response.rect.center().y);
+    }
+    paint_branches(ui, top, &row_centers);
 }
 
 /// Draws the tree's vertical guide at the indent position plus a curved branch into each row.

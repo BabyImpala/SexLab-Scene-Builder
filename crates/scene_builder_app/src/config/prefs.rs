@@ -34,6 +34,7 @@ pub struct Prefs {
     pub hide_export_clip_tip: bool,
     pub hide_export_merge_warn: bool,
     pub export_scope: ExportScope,
+    pub output_folder_name: String,
     pub include_hkx: bool,
     pub include_slsb_json: bool,
     pub show_console: bool,
@@ -48,6 +49,8 @@ pub struct Prefs {
     pub skeleton_hkx: Option<String>,
     /// Whether the HKX preview panel of the stage editor is expanded (collapsed by default).
     pub hkx_preview_open: bool,
+    /// Where OStim Standalone is installed. OStim exports require it.
+    pub ostim_dir: Option<String>,
 }
 
 impl Default for Prefs {
@@ -68,6 +71,7 @@ impl Default for Prefs {
             hide_export_clip_tip: false,
             hide_export_merge_warn: false,
             export_scope: ExportScope::Selected,
+            output_folder_name: constants::DEFAULT_OUTPUT_FOLDER.into(),
             include_hkx: false,
             include_slsb_json: false,
             show_console: false,
@@ -78,6 +82,7 @@ impl Default for Prefs {
             improve_action_tags: true,
             skeleton_hkx: None,
             hkx_preview_open: false,
+            ostim_dir: None,
         }
     }
 }

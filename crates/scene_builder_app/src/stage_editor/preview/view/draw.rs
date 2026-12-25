@@ -255,6 +255,7 @@ pub fn canvas(ui: &mut Ui, st: &mut PreviewState) {
         actors,
         active,
         time,
+        speed,
         looping,
         cam,
         fit,
@@ -267,6 +268,9 @@ pub fn canvas(ui: &mut Ui, st: &mut PreviewState) {
             "No skeleton loaded.\nUse 'Load Skeleton' to select skeleton.hkx or skeleton_female.hkx\n(either gender; tested with XPMSSE's skeleton).",
         ),
         SkelPhase::Failed(e) => message(ui, &format!("Cannot load the skeleton:\n{e}")),
-        SkelPhase::Ready(s) => draw_scene(ui, s, actors, *active, *time, *looping, cam, fit),
+        // The playhead is real time; the animations inside run at the stage's playback speed.
+        SkelPhase::Ready(s) => {
+            draw_scene(ui, s, actors, *active, *time * *speed, *looping, cam, fit)
+        }
     }
 }

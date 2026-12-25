@@ -1,13 +1,13 @@
-//! Stage editor form: header, stage, and positions sections.
+//! Stage editor form: header, required fields, and extra fields.
 
-use egui::Key;
 use scene_builder_core::behavior_gen::hkx::index::HkxIndex;
 
-use super::positions::{section, slal};
+use super::positions::section;
 use super::state::{StageEditorAction, StageEditorState};
-use super::{header, tags_section, validation};
+use super::{header, tags_section};
+use crate::ostim::stage_section;
 use crate::theme::{colors, sizing};
-use crate::widgets::{common, hkx_field};
+use crate::widgets::common;
 
 /// Renders the stage editor form. Call inside a `CentralPanel` of the editor's own viewport.
 pub(crate) fn editor_form(
@@ -20,21 +20,6 @@ pub(crate) fn editor_form(
     let mut action = StageEditorAction::None;
     let mut pick_request: Option<StageEditorAction> = None;
     let prev_draft = state.draft.clone();
-
-    if ui.input(|i| i.key_pressed(Key::Escape)) {
-        return StageEditorAction::Cancel;
-    }
-
-    // Ctrl/Cmd+Enter always updates; plain Enter updates unless a multiline has focus.
-    let ctrl_enter =
-        ui.input(|i| i.key_pressed(Key::Enter) && (i.modifiers.command || i.modifiers.ctrl));
-    let plain_enter = ui.input(|i| {
-        i.key_pressed(Key::Enter)
-            && !i.modifiers.shift
-            && !i.modifiers.command
-            && !i.modifiers.ctrl
-            && !i.modifiers.alt
-    });
 
     let header_action = header::header_row(ui, state);
     if header_action != StageEditorAction::None {
@@ -65,13 +50,12 @@ pub(crate) fn editor_form(
                     ui.set_max_width(content_w);
                     let dark = ui.visuals().dark_mode;
 
-                    // // "Stage" section, open by default.
                     let pal = colors::palette(dark);
                     let section_color = pal.text_strong;
                     let card_fill = pal.panel_alt;
                     common::draw_section_card(
                         ui,
-                        "Stage",
+                        "Required Fields",
                         section_color,
                         card_fill,
                         dark,
@@ -107,17 +91,7 @@ pub(crate) fn editor_form(
                                 ctx.data_mut(|d| d.insert_temp(h_id, egui::vec2(right_h, left_h)));
                                 ctx.request_repaint();
                             }
-                        },
-                    );
-                    ui.add_space(sizing::SE_SECTION_GAP);
-                    common::draw_section_card(
-                        ui,
-                        "Positions",
-                        section_color,
-                        card_fill,
-                        dark,
-                        true,
-                        |ui| {
+                            ui.add_space(sizing::FORM_CARD_GAP);
                             pick_request = section::render_positions_section(
                                 ui,
                                 state,
@@ -127,18 +101,17 @@ pub(crate) fn editor_form(
                         },
                     );
 
-                    // SLAL-only settings are collapsed by default; each new stage starts collapsed.
                     ui.add_space(sizing::SE_SECTION_GAP);
                     ui.push_id(state.draft.id.0.clone(), |ui| {
                         common::draw_section_card(
                             ui,
-                            "SLAL Specific",
+                            "Extra Fields",
                             section_color,
                             card_fill,
                             dark,
                             false,
                             |ui| {
-                                slal::render_slal_section(ui, state);
+                                stage_section::render_extra_section(ui, state);
                             },
                         );
                     });
@@ -152,17 +125,9 @@ pub(crate) fn editor_form(
         }
     }
 
-    // Enter inside an HKX field only confirms that field's name.
-    let enter_in_hkx_field = hkx_field::enter_pressed_in_field(ui.ctx());
-    if matches!(action, StageEditorAction::None)
-        && state.is_dirty()
-        && (ctrl_enter || (plain_enter && !enter_in_hkx_field))
-    {
-        action = validation::try_validate(state);
-    }
-
     // Nav text / imported HKX drive the stage name (before the undo snapshot below).
     state.sync_auto_name();
+    state.sync_speed_names();
 
     // Coalesce rapid edits into one undo snapshot, pushed after an idle pause.
     if matches!(action, StageEditorAction::None) {
