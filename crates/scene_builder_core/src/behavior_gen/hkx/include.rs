@@ -11,10 +11,11 @@ use std::{fs, io};
 
 use super::super::animlist::parse_animlist;
 use super::super::paths::is_fnis_animlist_layout;
+use super::copy::copy_files;
 use super::index::HkxIndex;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-use super::copy::copy_files;
+
 pub struct HkxCopyReport {
     pub copied: usize,
     pub missing: Vec<String>,
@@ -62,6 +63,8 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
             jobs.push((src, dest));
         }
     }
+    copy_files(&jobs)?;
+    report.copied = jobs.len();
     Ok(report)
 }
 
@@ -83,8 +86,6 @@ fn collect_animlists(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
-    copy_files(&jobs)?;
-    report.copied = jobs.len();
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
