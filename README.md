@@ -4,8 +4,8 @@
 
 # SexLab Scene Builder
 
-Create and convert animation packs for [SexLab P+](https://github.com/SLP-Community/SexLabpp)
-and legacy SexLab (SLAL).
+Create and convert adult animation packs for Skyrim:
+[SexLab P+](https://github.com/SLP-Community/SexLabpp) (SLR) and legacy SexLab (SLAL).
 
 [![CI](https://github.com/SLP-Community/SexLab-Scene-Builder/actions/workflows/ci.yml/badge.svg)](https://github.com/SLP-Community/SexLab-Scene-Builder/actions/workflows/ci.yml)
 
@@ -17,16 +17,14 @@ and legacy SexLab (SLAL).
 
 ## What you can do
 
-- **Make a pack from scratch:** build scenes as stage graphs, with branching paths for P+.
-- **Bring an old pack to P+:** import SLAL, with FNIS lists, SLATE logs and tag repair.
-- **Ship for legacy SexLab:** export SLAL (linear scenes only).
-- **Define each actor:** human or creature race, male/female/futa, submissive, vampire or
-  unconscious, plus strap-on, stripping and offsets.
-- **Set up scenes and stages:** tags, furniture, climax and fixed-length stages.
+- **Make a pack from scratch:** build scenes as stage graphs with branching paths.
+- **Import existing packs:** SLAL (with FNIS lists, SLATE logs and tag repair).
+- **Export:** SLR and SLAL (linear scenes only), or both at once.
+- **Define each actor:** race, sex, stripping, offsets and more.
+- **Set up stages:** a unique Stage ID, navigation text, fixed length and tags.
 - **Preview animations:** play a stage's `.hkx` files on a stick-figure skeleton.
-- **Export game files:** FNIS lists and Behavior `.hkx` are generated for you, with optional
-  animation bundling.
-- **Script it:** convert, build and export from the CLI.
+- **Generate game files:** FNIS lists and Behavior `.hkx`, with optional animation bundling.
+- **Script it:** import and export from the command line.
 
 ## Install
 
@@ -45,7 +43,7 @@ chmod +x scene_builder_app-linux-x86_64.AppImage
 Convert packs, generate behavior files and convert `.hkx` from the terminal:
 
 ```bash
-# SLAL folder -> ready-to-install SLSB packs (one folder per pack)
+# SLAL folder -> ready-to-install SLR packs (one folder per pack)
 scene_builder_cli convert ./packs -o ./out
 ```
 
@@ -114,7 +112,7 @@ Then build both Linux and Windows files:
 | [`scene_builder_cli`](crates/scene_builder_cli/README.md) | Command line |
 | `scene_builder_core` | Package model, import/export, behavior generation |
 
-More: [Behavior generation spec](docs/behavior-gen-interop.md) ·
+[Behavior generation spec](docs/behavior-gen-interop.md) ·
 [Third-party notes](docs/third-party/serde-hkx.md)
 
 ## License

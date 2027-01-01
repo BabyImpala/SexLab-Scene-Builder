@@ -16,10 +16,9 @@ body:
       label: Area
       options:
         - UI / editor
-        - Project format (.slsb)
-        - Import (SLAL → SLSB)
-        - Export / build
-        - SLAL export
+        - Project format (.slsb.json)
+        - Import
+        - Export
         - Behavior.hkx generation
         - CLI
         - Documentation / UX copy

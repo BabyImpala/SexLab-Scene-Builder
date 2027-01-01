@@ -45,10 +45,9 @@ body:
       description: Where the problem shows up.
       options:
         - UI / editor
-        - Project load / save (.slsb)
-        - Import (SLAL → SLSB)
-        - Export / build (SLSB → pack)
-        - SLAL export
+        - Project load / save (.slsb.json)
+        - Import
+        - Export
         - Behavior.hkx generation
         - CLI
         - Installer / packaging
