@@ -3,7 +3,7 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::super::constants::SLSB_SOURCE_DIR;
+use super::super::constants::{SLAL_JSON_DIR, SLSB_SOURCE_DIR};
 use super::super::package::Package;
 use crate::behavior_gen::hkx::include::copy_animation_hkx_under;
 use crate::behavior_gen::hkx::index::HkxIndex;
@@ -108,6 +108,30 @@ impl Package {
         kind: ExportKind,
         opts: &ExportOptions,
     ) -> Result<ExportReport, String> {
+        // Single-format exports keep the project file where that format reads it.
+        // Multi-format exports put every pack's file in `_projects` beside the format folders.
+        let packs_opts = ExportOptions {
+            include_hkx: opts.include_hkx.clone(),
+            include_slsb_json: false,
+        };
+        let report = self.export_packs(pack_root, kind, &packs_opts)?;
+        if opts.include_slsb_json {
+            let dir = match kind {
+                ExportKind::SLR => pack_root.join(SLSB_SOURCE_DIR),
+                ExportKind::SLAL => pack_root.join(SLAL_JSON_DIR),
+                ExportKind::Both => pack_root.join("_projects"),
+            };
+            self.write_slsb_json_to(&dir).map_err(|e| e.to_string())?;
+        }
+        Ok(report)
+    }
+
+    fn export_packs(
+        &self,
+        pack_root: &Path,
+        kind: ExportKind,
+        opts: &ExportOptions,
+    ) -> Result<ExportReport, String> {
         match kind {
             ExportKind::SLR => {
                 self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string())
@@ -132,9 +156,6 @@ impl Package {
         let started = Instant::now();
         self.write_pack_merged(&root_dir, |staging| {
             timed("Writing .slr", || self.write_binary_file(staging))?;
-            if opts.include_slsb_json {
-                self.write_slsb_json(staging)?;
-            }
             timed("Writing AnimLists", || self.write_fnis_files_slr(staging))?;
             timed("Generating behaviors", || self.generate_behaviors(staging))?;
             timed("Copying animations", || {
@@ -150,11 +171,10 @@ impl Package {
         Ok(report)
     }
 
-    fn write_slsb_json(&self, root_dir: &Path) -> Result<(), std::io::Error> {
-        let target_dir = root_dir.join(SLSB_SOURCE_DIR);
-        fs::create_dir_all(&target_dir)?;
-        let file =
-            fs::File::create(target_dir.join(format!("{}.slsb.json", self.fnis_mod_name())))?;
+    /// Writes this pack's project file as `<dir>/<PackName>.slsb.json`.
+    pub(crate) fn write_slsb_json_to(&self, dir: &Path) -> Result<(), std::io::Error> {
+        fs::create_dir_all(dir)?;
+        let file = fs::File::create(dir.join(format!("{}.slsb.json", self.fnis_mod_name())))?;
         serde_json::to_writer_pretty(BufWriter::new(file), self)?;
         Ok(())
     }

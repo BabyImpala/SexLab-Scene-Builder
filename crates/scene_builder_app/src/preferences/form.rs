@@ -261,7 +261,7 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
     switch(
         ui,
         "Include project .json",
-        "Writes SKSE/SexLab/Registry/Source/{PackName}.slsb.json inside SLR exports.",
+        "Writes {PackName}.slsb.json to the folder each format reads, or _projects when several formats are exported.",
         &mut state.draft.include_slsb_json,
     );
     switch(

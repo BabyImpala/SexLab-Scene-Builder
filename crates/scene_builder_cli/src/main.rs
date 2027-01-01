@@ -176,7 +176,7 @@ struct OutputArgs {
     /// always searched. Events with no .hkx are reported as warnings.
     #[arg(long = "hkx-dir", value_name = "DIR")]
     hkx_dirs: Vec<PathBuf>,
-    /// Also write the project .json (SKSE/SexLab/Registry/Source) into SLR packs
+    /// Also write each pack's project .slsb.json where its format reads it (`_projects` when several formats)
     #[arg(long)]
     project_json: bool,
 }
@@ -359,10 +359,6 @@ fn convert(
 ) -> Result<(), String> {
     let source = classify(&input, &import.packs)?;
     let kind: ExportKind = args.format.into();
-    if args.project_json && args.format == Format::Slal {
-        warn!("--project-json only applies to SLR packs; ignoring it");
-    }
-
     // A SLAL input's own folder is always searched, like in the app.
     let mut roots = args.hkx_dirs.clone();
     if let Source::Slal { hkx_roots, .. } = &source {
