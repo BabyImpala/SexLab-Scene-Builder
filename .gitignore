@@ -32,3 +32,5 @@ node_modules
 dist
 dist-ssr
 dist-test
+
+*.patch
