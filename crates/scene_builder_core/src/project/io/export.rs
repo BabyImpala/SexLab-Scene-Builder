@@ -172,7 +172,7 @@ impl Package {
         }
     }
 
-    /// Stage into a sibling dir, then soft-merge into `root_dir` (keep extras like .hkx).
+    /// Stage into a sibling dir, then move into `root_dir` (keep extras like .hkx).
     pub(crate) fn write_pack_merged<F>(
         &self,
         root_dir: &Path,
@@ -188,8 +188,8 @@ impl Package {
         fs::create_dir_all(&staging)?;
         match write(&staging) {
             Ok(()) => {
-                let result = timed("Merging files into place", || {
-                    merge_dir_contents(&staging, root_dir)
+                let result = timed("Moving files into place", || {
+                    move_dir_contents(&staging, root_dir)
                 });
                 let _ = fs::remove_dir_all(&staging);
                 result
@@ -202,19 +202,20 @@ impl Package {
     }
 }
 
-/// Merge contents of src directory into dst directory (overwrites files, keeps extras).
-pub fn merge_dir_contents(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
+/// Moves the contents of `src` into `dst`, overwriting files and keeping anything else in `dst`.
+/// `src` is left partly empty. Anything that cannot be renamed is copied.
+pub fn move_dir_contents(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let file_type = entry.file_type()?;
         let to = dst.join(entry.file_name());
         if file_type.is_dir() {
-            merge_dir_contents(&entry.path(), &to)?;
-        } else if file_type.is_file() {
-            if let Some(parent) = to.parent() {
-                fs::create_dir_all(parent)?;
+            // A folder that is new to the destination moves in one step.
+            if to.exists() || fs::rename(entry.path(), &to).is_err() {
+                move_dir_contents(&entry.path(), &to)?;
             }
+        } else if file_type.is_file() && fs::rename(entry.path(), &to).is_err() {
             fs::copy(entry.path(), &to)?;
         }
     }

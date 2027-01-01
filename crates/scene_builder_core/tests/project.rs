@@ -7,7 +7,7 @@ use scene_builder_core::definitions::{NanoID, Sex};
 use scene_builder_core::project::fnis::{
     flush_fnis_lists, strip_actor_stage_suffix, write_fnis_line,
 };
-use scene_builder_core::project::io::export::{ExportOptions, dir_nonempty, merge_dir_contents};
+use scene_builder_core::project::io::export::{ExportOptions, dir_nonempty, move_dir_contents};
 use scene_builder_core::project::package::Package;
 use scene_builder_core::project::package::scene::Scene;
 use scene_builder_core::project::package::scene::position::Position;
@@ -56,8 +56,8 @@ fn fnis_mod_name_matches_pack_name_for_convert_workflow() {
 }
 
 #[test]
-fn merge_dir_contents_overwrites_and_keeps_extras() {
-    let tmp = std::env::temp_dir().join(format!("slsb_merge_{}", std::process::id()));
+fn move_dir_contents_overwrites_and_keeps_extras() {
+    let tmp = std::env::temp_dir().join(format!("slsb_move_{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     let src = tmp.join("src");
     let dst = tmp.join("dst");
@@ -66,7 +66,7 @@ fn merge_dir_contents_overwrites_and_keeps_extras() {
     fs::write(src.join("a/file.txt"), b"new").unwrap();
     fs::write(dst.join("a/file.txt"), b"old").unwrap();
     fs::write(dst.join("a/clip.hkx"), b"keep").unwrap();
-    merge_dir_contents(&src, &dst).unwrap();
+    move_dir_contents(&src, &dst).unwrap();
     assert_eq!(fs::read(dst.join("a/file.txt")).unwrap(), b"new");
     assert_eq!(fs::read(dst.join("a/clip.hkx")).unwrap(), b"keep");
     assert!(dir_nonempty(&dst));
