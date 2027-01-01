@@ -115,7 +115,7 @@ impl Package {
         let mut events: HashMap<&str, Vec<String>> = HashMap::new();
         let mut control: HashSet<&str> = HashSet::from(["__BLANK__", "__DEFAULT__"]);
         for (_, scene) in &self.scenes {
-            if scene.has_warnings {
+            if !scene.is_in_slr() {
                 continue;
             }
             assert_eq!(

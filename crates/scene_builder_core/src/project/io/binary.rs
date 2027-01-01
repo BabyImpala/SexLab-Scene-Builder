@@ -5,7 +5,16 @@ use std::path::Path;
 
 use super::super::constants::SLR_REGISTRY_DIR;
 use super::super::package::Package;
+use super::super::package::scene::Scene;
 use crate::encode_binary::EncodeBinary;
+
+impl Scene {
+    /// Whether SLR export includes this scene: in the `.slr`, the AnimLists and so the behaviors
+    /// and copied animations.
+    pub(crate) fn is_in_slr(&self) -> bool {
+        !self.has_warnings && !self.stages.is_empty()
+    }
+}
 
 impl Package {
     /// Write the `.slr` binary registry file.
@@ -36,7 +45,7 @@ impl EncodeBinary for Package {
             + self
                 .scenes
                 .iter()
-                .filter(|(_, scene)| !scene.has_warnings && !scene.stages.is_empty())
+                .filter(|(_, scene)| scene.is_in_slr())
                 .fold(size_of::<u64>(), |acc, (_, scene)| {
                     acc + scene.get_byte_size()
                 })
@@ -47,11 +56,7 @@ impl EncodeBinary for Package {
         self.pack_name.write_byte(buf);
         self.pack_author.write_byte(buf);
         self.prefix_hash.write_byte(buf);
-        let valid_scenes: Vec<_> = self
-            .scenes
-            .values()
-            .filter(|scene| !scene.has_warnings && !scene.stages.is_empty())
-            .collect();
+        let valid_scenes: Vec<_> = self.scenes.values().filter(|scene| scene.is_in_slr()).collect();
         (valid_scenes.len() as u64).write_byte(buf);
         for scene in valid_scenes {
             scene.write_byte(buf);
