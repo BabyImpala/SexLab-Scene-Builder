@@ -1,6 +1,6 @@
 //! Preferences form: a sidebar of pages, plus the Apply / Cancel / OK footer.
 
-use egui::{Color32, Key, RichText};
+use egui::{Color32, RichText};
 
 use super::state::{PrefsAction, PrefsEditorState, PrefsPage};
 use crate::config::constants;
@@ -11,10 +11,6 @@ use crate::theme::{colors, sizing};
 /// Renders the form. Call inside a `CentralPanel` of the Preferences window's own viewport.
 pub(crate) fn prefs_form(ui: &mut egui::Ui, state: &mut PrefsEditorState) -> PrefsAction {
     let mut action = PrefsAction::None;
-
-    if !state.confirm_close && !state.confirm_reset && ui.input(|i| i.key_pressed(Key::Escape)) {
-        return PrefsAction::Cancel;
-    }
 
     egui::Panel::left("prefs_sidebar")
         .resizable(false)

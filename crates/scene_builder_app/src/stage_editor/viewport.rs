@@ -186,7 +186,6 @@ impl SceneBuilderApp {
                     }
                     return;
                 }
-                let prompt_was_open = b.editor.confirm_close;
                 // Resize the fixed-size window when the preview panel is toggled.
                 if b.preview_open != b.sized_for_preview {
                     b.sized_for_preview = b.preview_open;
@@ -242,7 +241,7 @@ impl SceneBuilderApp {
                     }
                 });
                 if b.editor.confirm_close {
-                    unsaved_prompt(&ctx, &mut b, prompt_was_open);
+                    unsaved_prompt(&ctx, &mut b);
                 }
                 // Actions are carried out by the main window, which sleeps until woken.
                 if b.pending_action.is_some() {
@@ -373,7 +372,7 @@ impl SceneBuilderApp {
     }
 }
 
-fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge, dismissable_with_esc: bool) {
+fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge) {
     egui::Window::new("Pending changes")
         .collapsible(false)
         .resizable(false)
@@ -396,9 +395,6 @@ fn unsaved_prompt(ctx: &Context, b: &mut StageEditorBridge, dismissable_with_esc
                 }
             });
         });
-    if dismissable_with_esc && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        b.editor.confirm_close = false;
-    }
 }
 
 /// Right-docked HKX preview: a slim rail when collapsed, the live panel when expanded.

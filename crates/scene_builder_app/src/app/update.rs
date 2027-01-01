@@ -1,6 +1,5 @@
 use eframe::App;
 use egui::{Key, KeyboardShortcut, Modifiers};
-use scene_builder_core::project::ExportKind;
 
 use crate::app::state::{PendingAction, SceneBuilderApp};
 use crate::theme::{colors, sizing};
@@ -42,17 +41,10 @@ impl App for SceneBuilderApp {
         }
 
         if self.stage_editor_bridge.is_none() && self.prefs_bridge.is_none() {
-            const SAVE_AS: KeyboardShortcut =
-                KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
             const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
             const NEW: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::N);
             const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
-            const EXPORT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::B);
-            const PREFERENCES: KeyboardShortcut =
-                KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
-            if ctx.input_mut(|i| i.consume_shortcut(&SAVE_AS)) {
-                self.save_project(ctx, true);
-            } else if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) && self.can_save() {
+            if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) && self.can_save() {
                 self.save_project(ctx, false);
             }
             if ctx.input_mut(|i| i.consume_shortcut(&NEW)) {
@@ -60,12 +52,6 @@ impl App for SceneBuilderApp {
             }
             if ctx.input_mut(|i| i.consume_shortcut(&OPEN)) {
                 self.request_if_clean(PendingAction::Open);
-            }
-            if ctx.input_mut(|i| i.consume_shortcut(&EXPORT)) {
-                self.request_export(ExportKind::Both);
-            }
-            if ctx.input_mut(|i| i.consume_shortcut(&PREFERENCES)) {
-                self.open_preferences();
             }
         }
 

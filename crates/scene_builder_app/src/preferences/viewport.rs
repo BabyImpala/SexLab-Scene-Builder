@@ -81,7 +81,6 @@ impl SceneBuilderApp {
                     }
                     return;
                 }
-                let prompt_was_open = b.editor.confirm_close || b.editor.confirm_reset;
                 egui::CentralPanel::default().show(ui, |ui| {
                     let PrefsBridge {
                         editor,
@@ -97,9 +96,9 @@ impl SceneBuilderApp {
                     }
                 });
                 if b.editor.confirm_close {
-                    unsaved_prompt(&ctx, &mut b, prompt_was_open);
+                    unsaved_prompt(&ctx, &mut b);
                 } else if b.editor.confirm_reset {
-                    reset_prompt(&ctx, &mut b, prompt_was_open);
+                    reset_prompt(&ctx, &mut b);
                 }
                 // Actions are carried out by the main window, which sleeps until woken.
                 if b.pending_action.is_some() {
@@ -242,7 +241,7 @@ impl SceneBuilderApp {
     }
 }
 
-fn unsaved_prompt(ctx: &Context, b: &mut PrefsBridge, dismissable_with_esc: bool) {
+fn unsaved_prompt(ctx: &Context, b: &mut PrefsBridge) {
     egui::Window::new("Pending changes")
         .collapsible(false)
         .resizable(false)
@@ -263,12 +262,9 @@ fn unsaved_prompt(ctx: &Context, b: &mut PrefsBridge, dismissable_with_esc: bool
                 }
             });
         });
-    if dismissable_with_esc && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        b.editor.confirm_close = false;
-    }
 }
 
-fn reset_prompt(ctx: &Context, b: &mut PrefsBridge, dismissable_with_esc: bool) {
+fn reset_prompt(ctx: &Context, b: &mut PrefsBridge) {
     egui::Window::new("Reset all settings")
         .collapsible(false)
         .resizable(false)
@@ -291,7 +287,4 @@ fn reset_prompt(ctx: &Context, b: &mut PrefsBridge, dismissable_with_esc: bool) 
                 }
             });
         });
-    if dismissable_with_esc && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        b.editor.confirm_reset = false;
-    }
 }

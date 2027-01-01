@@ -1,14 +1,13 @@
 //! Stage editor form: header, required fields, and extra fields.
 
-use egui::Key;
 use scene_builder_core::behavior_gen::hkx::index::HkxIndex;
 
 use super::positions::form::section_box;
 use super::positions::{section, slal};
 use super::state::{StageEditorAction, StageEditorState};
-use super::{header, tags_section, validation};
+use super::{header, tags_section};
 use crate::theme::{colors, sizing};
-use crate::widgets::{common, hkx_field};
+use crate::widgets::common;
 
 /// Renders the stage editor form. Call inside a `CentralPanel` of the editor's own viewport.
 pub(crate) fn editor_form(
@@ -21,21 +20,6 @@ pub(crate) fn editor_form(
     let mut action = StageEditorAction::None;
     let mut pick_request: Option<StageEditorAction> = None;
     let prev_draft = state.draft.clone();
-
-    if ui.input(|i| i.key_pressed(Key::Escape)) {
-        return StageEditorAction::Cancel;
-    }
-
-    // Ctrl/Cmd+Enter always updates; plain Enter updates unless a multiline has focus.
-    let ctrl_enter =
-        ui.input(|i| i.key_pressed(Key::Enter) && (i.modifiers.command || i.modifiers.ctrl));
-    let plain_enter = ui.input(|i| {
-        i.key_pressed(Key::Enter)
-            && !i.modifiers.shift
-            && !i.modifiers.command
-            && !i.modifiers.ctrl
-            && !i.modifiers.alt
-    });
 
     let header_action = header::header_row(ui, state);
     if header_action != StageEditorAction::None {
@@ -139,15 +123,6 @@ pub(crate) fn editor_form(
         if let Some(req) = pick_request {
             action = req;
         }
-    }
-
-    // Enter inside an HKX field only confirms that field's name.
-    let enter_in_hkx_field = hkx_field::enter_pressed_in_field(ui.ctx());
-    if matches!(action, StageEditorAction::None)
-        && state.is_dirty()
-        && (ctrl_enter || (plain_enter && !enter_in_hkx_field))
-    {
-        action = validation::try_validate(state);
     }
 
     // Nav text / imported HKX drive the stage name (before the undo snapshot below).
