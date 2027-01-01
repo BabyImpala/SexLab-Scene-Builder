@@ -101,7 +101,7 @@ fn init_logging(also_console: bool) {
 }
 
 fn log_file_path() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|d| d.join(constants::LOCAL_DIR_NAME).join("scene_builder.log"))
+    Prefs::data_dir().map(|d| d.join("scene_builder.log"))
 }
 
 fn load_icon() -> Option<egui::IconData> {
