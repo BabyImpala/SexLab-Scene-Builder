@@ -69,24 +69,6 @@ impl Scene {
         self.has_warnings = self.graph_issue().is_some();
     }
 
-    pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<&mut Self, String> {
-        for stage in &mut self.stages {
-            stage.update_to_latest_version(old_version)?;
-        }
-        if old_version <= 3 {
-            // v4: PositionInfo is stored explicitly on the Scene.
-            self.positions = self
-                .stages
-                .first()
-                .ok_or("No stages found in Scene")?
-                .positions
-                .iter()
-                .map(|pos| pos.extract_position_info())
-                .collect();
-        }
-        Ok(self)
-    }
-
     /// Adds a scene tag. Rejects reserved position-tag names and tags already used by a stage in this scene.
     pub fn add_tag(&mut self, tag: &str) -> Result<(), String> {
         reject_if_reserved(tag)?;

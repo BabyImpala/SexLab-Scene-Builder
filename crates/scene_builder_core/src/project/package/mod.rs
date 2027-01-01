@@ -3,8 +3,6 @@
 mod predictable_ids;
 pub mod scene;
 
-use std::fs;
-use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
@@ -51,28 +49,6 @@ impl Package {
         }
     }
 
-    pub fn from_file(file: std::fs::File) -> Result<Package, String> {
-        serde_json::from_reader(BufReader::new(file))
-            .map_err(|e| e.to_string())
-            .and_then(|mut package: Package| {
-                if package.version < VERSION {
-                    package.update_to_latest_version()?;
-                }
-                log::info!("Loaded project {}", package.pack_name);
-                Ok(package)
-            })
-    }
-
-    pub(crate) fn update_to_latest_version(&mut self) -> Result<(), String> {
-        for (_, scene) in &mut self.scenes {
-            if let Err(e) = scene.update_to_latest_version(self.version) {
-                return Err(format!("Failed to update scene {}: {}", scene.id.0, e));
-            }
-        }
-        self.version = VERSION;
-        Ok(())
-    }
-
     pub fn reset(&mut self) -> &Self {
         *self = Self::new();
         self
@@ -103,20 +79,6 @@ impl Package {
     /// Find a stage by id across every scene in the package.
     pub fn get_stage(&self, id: &NanoID) -> Option<&Stage> {
         self.scenes.values().find_map(|scene| scene.get_stage(id))
-    }
-
-    pub fn load_from_path(path: PathBuf) -> Result<Package, String> {
-        let mut pack = Package::from_file(fs::File::open(&path).map_err(|e| e.to_string())?)?;
-        pack.pack_path = path;
-        Ok(pack)
-    }
-
-    pub fn write(&mut self, path: PathBuf) -> Result<(), String> {
-        let file = fs::File::create(&path).map_err(|e| e.to_string())?;
-        serde_json::to_writer_pretty(BufWriter::new(file), self).map_err(|e| e.to_string())?;
-        self.pack_path = path;
-        log::info!("Saved project {}", self.pack_name);
-        Ok(())
     }
 
     /// The AnimDirName used for paths. Falls back to `pack_name` for never-imported packs.

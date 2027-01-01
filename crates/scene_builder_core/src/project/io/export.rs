@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -167,14 +166,6 @@ impl Package {
             started.elapsed()
         );
         Ok(report)
-    }
-
-    /// Writes this pack's project file as `<dir>/<PackName>.slsb.json`.
-    pub(crate) fn write_slsb_json_to(&self, dir: &Path) -> Result<(), std::io::Error> {
-        fs::create_dir_all(dir)?;
-        let file = fs::File::create(dir.join(format!("{}.slsb.json", self.fnis_mod_name())))?;
-        serde_json::to_writer_pretty(BufWriter::new(file), self)?;
-        Ok(())
     }
 
     pub(crate) fn generate_behaviors(&self, root_dir: &Path) -> Result<(), std::io::Error> {

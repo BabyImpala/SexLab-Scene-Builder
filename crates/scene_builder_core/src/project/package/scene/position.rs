@@ -1,45 +1,9 @@
-use std::fmt;
-
-use serde::{Deserialize, Deserializer, Serialize, de};
+use serde::{Deserialize, Serialize};
 
 use super::position_info::PositionInfo;
 use crate::definitions::{Offset, Sex, Stripping};
+use crate::project::io::slsb::deserialize_vec_or_string;
 use crate::encode_binary::EncodeBinary;
-
-/// Accepts a string or a list for `event` in source JSON/YAML.
-struct DeserializeVecOrString;
-impl<'de> de::Visitor<'de> for DeserializeVecOrString {
-    type Value = Vec<String>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a vector or a string")
-    }
-
-    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-    where
-        A: de::SeqAccess<'de>,
-    {
-        let mut ret = Vec::new();
-        while let Some(data) = seq.next_element()? {
-            ret.push(data);
-        }
-        Ok(ret)
-    }
-
-    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Ok(vec![v.to_string()])
-    }
-}
-
-fn deserialize_vec_or_string<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    deserializer.deserialize_any(DeserializeVecOrString)
-}
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct SlalOpts {
@@ -126,14 +90,6 @@ impl Position {
 
     pub fn set_strap_on(&mut self, on: bool) {
         self.slal_opts.strap_on = on;
-    }
-
-    pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<(), String> {
-        if old_version <= 3 {
-            self.climax = self.extra.climax;
-            self.tags = self.extra.custom.clone();
-        }
-        Ok(())
     }
 
     pub fn extract_position_info(&self) -> PositionInfo {

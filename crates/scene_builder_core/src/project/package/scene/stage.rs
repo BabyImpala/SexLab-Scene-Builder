@@ -86,13 +86,6 @@ impl Stage {
         }
     }
 
-    pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<(), String> {
-        for pos in &mut self.positions {
-            pos.update_to_latest_version(old_version)?;
-        }
-        Ok(())
-    }
-
     /// Adds a stage tag. Rejects reserved position-tag names and tags already used by the parent scene.
     pub fn add_tag(&mut self, parent_scene: &Scene, tag: &str) -> Result<(), String> {
         reject_if_reserved(tag)?;
