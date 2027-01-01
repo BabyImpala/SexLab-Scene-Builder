@@ -50,7 +50,16 @@ impl Stage {
                     let n = parent_scene.positions.len().max(1);
                     vec![Position::new(None); n]
                 },
-                |s| s.positions.iter().map(|p| Position::new(Some(p))).collect(),
+                |s| {
+                    s.positions
+                        .iter()
+                        .map(|p| {
+                            let mut pos = Position::new(Some(p));
+                            pos.slal_opts.event_name.clear();
+                            pos
+                        })
+                        .collect()
+                },
             ),
             // A new stage inherits the previous stage's tags, never the scene's.
             tags: stage.map_or_else(Vec::new, |s| s.tags.clone()),
@@ -59,6 +68,21 @@ impl Stage {
                 nav_text: String::new(),
                 sound: s.extra.sound.clone(),
             }),
+        }
+    }
+
+    /// The Stage ID: the first position's event without its `_A<n>` token.
+    pub fn stage_id(&self) -> String {
+        self.positions
+            .first()
+            .map(|p| strip_anim_tag(&p.slal_opts.event_name))
+            .unwrap_or_default()
+    }
+
+    /// Stores the Stage ID and derives each position's SLAL / FNIS event from it.
+    pub fn set_stage_id(&mut self, id: &str) {
+        for (i, pos) in self.positions.iter_mut().enumerate() {
+            pos.slal_opts.event_name = actor_event_name(id, i + 1);
         }
     }
 
@@ -127,6 +151,23 @@ impl EncodeBinary for Stage {
 
     fn write_byte(&self, buf: &mut Vec<u8>) {
         self.write_byte_with_scene_tags(&[], buf);
+    }
+}
+
+/// Inverse of [`strip_anim_tag`]: `Name_S2` gives `Name_A1_S2`, `Name` gives `Name_A1`.
+fn actor_event_name(id: &str, actor: usize) -> String {
+    if id.is_empty() {
+        return String::new();
+    }
+    match id.rsplit_once('_') {
+        Some((base, tail))
+            if tail.len() > 1
+                && tail.starts_with(['s', 'S'])
+                && tail[1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            format!("{base}_A{actor}_{tail}")
+        }
+        _ => format!("{id}_A{actor}"),
     }
 }
 

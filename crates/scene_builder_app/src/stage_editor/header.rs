@@ -149,7 +149,7 @@ fn row_label(ui: &mut egui::Ui, text: &str, tip: &str, required: bool) {
     );
 }
 
-/// First column of the Stage section.
+/// First column of the Required Fields section.
 pub(crate) fn stage_fields(
     ui: &mut egui::Ui,
     state: &mut StageEditorState,
@@ -171,6 +171,7 @@ pub(crate) fn stage_fields(
         content_h = ui
             .scope(|ui| {
                 nav_row(ui, state);
+                id_row(ui, state);
                 length_row(ui, state);
             })
             .response
@@ -178,6 +179,40 @@ pub(crate) fn stage_fields(
             .height();
     });
     content_h
+}
+
+fn id_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
+    let mut value = state.draft.stage_id();
+    ui.horizontal(|ui| {
+        row_label(
+            ui,
+            "Stage ID",
+            "Unique identifier for this stage.\nSLAL / FNIS: the event id, with _A1, _A2... \
+             added per position.\nFilled by SLAL import. Blank falls back to the .hkx name. \
+             Renaming breaks outside links that use the old id.",
+            false,
+        );
+        let response = common::styled_input(ui, |ui| {
+            let hint = common::hint_text(ui, "e.g. MyPack_Vaginal_S1");
+            ui.add(
+                TextEdit::singleline(&mut value)
+                    .id_salt(("stage_id", state.draft.id.0.as_str()))
+                    .hint_text(hint)
+                    .margin(egui::Margin::symmetric(
+                        sizing::TEXT_EDIT_MARGIN_X,
+                        sizing::TEXT_EDIT_MARGIN_Y,
+                    ))
+                    .desired_width(ui.available_width()),
+            )
+        });
+        if response.changed() {
+            value.retain(|c| !c.is_control() && !"/\\:*?\"<>|".contains(c));
+            state.draft.set_stage_id(&value);
+        }
+    });
+    if !value.is_empty() && state.is_stage_id_taken(&value) {
+        ui.label(RichText::new("Another stage already uses this id.").color(colors::ERROR_LABEL));
+    }
 }
 
 fn nav_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
@@ -208,6 +243,7 @@ fn nav_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
     });
 }
 
+/// Fixed Length: seconds the stage waits before moving on. 0 is off. Stored in milliseconds.
 fn length_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
     ui.horizontal(|ui| {
         row_label(

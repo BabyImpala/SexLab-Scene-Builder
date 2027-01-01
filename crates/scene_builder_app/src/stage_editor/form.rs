@@ -1,8 +1,9 @@
-//! Stage editor form: header, stage, and positions sections.
+//! Stage editor form: header, required fields, and extra fields.
 
 use egui::Key;
 use scene_builder_core::behavior_gen::hkx::index::HkxIndex;
 
+use super::positions::form::section_box;
 use super::positions::{section, slal};
 use super::state::{StageEditorAction, StageEditorState};
 use super::{header, tags_section, validation};
@@ -65,13 +66,12 @@ pub(crate) fn editor_form(
                     ui.set_max_width(content_w);
                     let dark = ui.visuals().dark_mode;
 
-                    // // "Stage" section, open by default.
                     let pal = colors::palette(dark);
                     let section_color = pal.text_strong;
                     let card_fill = pal.panel_alt;
                     common::draw_section_card(
                         ui,
-                        "Stage",
+                        "Required Fields",
                         section_color,
                         card_fill,
                         dark,
@@ -107,17 +107,7 @@ pub(crate) fn editor_form(
                                 ctx.data_mut(|d| d.insert_temp(h_id, egui::vec2(right_h, left_h)));
                                 ctx.request_repaint();
                             }
-                        },
-                    );
-                    ui.add_space(sizing::SE_SECTION_GAP);
-                    common::draw_section_card(
-                        ui,
-                        "Positions",
-                        section_color,
-                        card_fill,
-                        dark,
-                        true,
-                        |ui| {
+                            ui.add_space(sizing::FORM_CARD_GAP);
                             pick_request = section::render_positions_section(
                                 ui,
                                 state,
@@ -127,18 +117,17 @@ pub(crate) fn editor_form(
                         },
                     );
 
-                    // SLAL-only settings are collapsed by default; each new stage starts collapsed.
                     ui.add_space(sizing::SE_SECTION_GAP);
                     ui.push_id(state.draft.id.0.clone(), |ui| {
                         common::draw_section_card(
                             ui,
-                            "SLAL Specific",
+                            "Extra Fields",
                             section_color,
                             card_fill,
                             dark,
                             false,
                             |ui| {
-                                slal::render_slal_section(ui, state);
+                                extra_fields(ui, state);
                             },
                         );
                     });
@@ -173,4 +162,19 @@ pub(crate) fn editor_form(
     }
 
     action
+}
+
+/// Body of the "Extra Fields" card: the stage's sound, then the SLAL fields per position.
+fn extra_fields(ui: &mut egui::Ui, state: &mut StageEditorState) {
+    // Left half only, so it lines up with the grid below.
+    common::columns_with_gap(ui, sizing::SE_STAGE_COL_GAP, |cols| {
+        header::sound_row(&mut cols[0], state)
+    });
+    ui.add_space(sizing::FORM_CARD_GAP);
+
+    section_box(ui, "Positions", None, false, None, |ui| {
+        section::tabbed_positions(ui, state, |ui, state, tab| {
+            slal::slal_position_form(ui, &mut state.draft.positions[tab], tab);
+        });
+    });
 }

@@ -159,6 +159,36 @@ pub fn info_label(
     resp
 }
 
+/// Width of the widest of `texts` in the body font, rounded up so the label never wraps.
+pub(crate) fn label_width(ui: &egui::Ui, texts: &[&str]) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+
+    let w = texts
+        .iter()
+        .map(|t| {
+            ui.painter()
+                .layout_no_wrap((*t).to_owned(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+
+    w.ceil() + 1.0
+}
+
+/// Label cell of width `w` (from [`label_width`]), vertically centred, with a hover tooltip.
+pub(crate) fn label_cell(ui: &mut egui::Ui, w: f32, text: &str, tip: &str) {
+    let h = ui.spacing().interact_size.y;
+    ui.allocate_ui_with_layout(
+        egui::vec2(w, h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(w);
+            info_label(ui, text, tip);
+        },
+    );
+}
+
 /// Muted colour for placeholder / helper text inside inputs (never looks like real input).
 pub fn hint_text(ui: &egui::Ui, text: &str) -> RichText {
     RichText::new(text).color(colors::palette(ui.visuals().dark_mode).hint_text)

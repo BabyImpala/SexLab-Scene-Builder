@@ -42,6 +42,7 @@ pub struct StageEditorState {
     pub is_branch_target: bool,
     pub stage_list: Vec<(NanoID, String)>, // Every stage of the scene (id, name), for the stage switcher.
     pub confirm_close: bool,
+    pub taken_ids: Vec<String>, // Stage IDs used by every other stage in the package.
     baseline: Stage, // Draft as opened or last updated; pending changes means differing from this.
     initial_name: String, // Name when the editor opened (fallback when nav text is cleared).
     undo_stack: Vec<Stage>, // Local undo/redo for this stage editor session
@@ -50,6 +51,10 @@ pub struct StageEditorState {
 }
 
 impl StageEditorState {
+    pub(crate) fn is_stage_id_taken(&self, id: &str) -> bool {
+        self.taken_ids.iter().any(|t| t.eq_ignore_ascii_case(id))
+    }
+
     /// What the stage will be called when nav text is empty (shown as the muted hint).
     pub fn fallback_name(&self) -> String {
         let hkx = self.draft.name_from_first_hkx();
@@ -118,6 +123,7 @@ impl StageEditorState {
             redo_stack: Vec::new(),
             last_change_time: 0.0,
             confirm_close: false,
+            taken_ids: Vec::new(),
             baseline,
         };
         state.sync_auto_name();

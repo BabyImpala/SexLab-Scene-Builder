@@ -37,14 +37,23 @@ impl SceneBuilderApp {
             .values()
             .any(|n| n.dest.len() > 1 && n.dest.contains(stage_id));
         let stage_list = scene.stages.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
-        Some(StageEditorState::new(
+        let mut editor = StageEditorState::new(
             scene_id.clone(),
             stage.clone(),
             scene.positions.clone(),
             scene.tags.clone(),
             is_branch_target,
             stage_list,
-        ))
+        );
+        editor.taken_ids = self
+            .package
+            .scenes
+            .values()
+            .flat_map(|s| &s.stages)
+            .filter(|s| &s.id != stage_id)
+            .map(|s| s.stage_id())
+            .collect();
+        Some(editor)
     }
 
     /// Write the editor's draft back into the package. Returns the stage and the scene's tags
