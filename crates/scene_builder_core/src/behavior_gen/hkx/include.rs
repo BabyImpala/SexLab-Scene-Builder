@@ -14,6 +14,7 @@ use super::super::paths::is_fnis_animlist_layout;
 use super::index::HkxIndex;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+use super::copy::copy_files;
 pub struct HkxCopyReport {
     pub copied: usize,
     pub missing: Vec<String>,
@@ -27,6 +28,7 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
     let mut report = HkxCopyReport::default();
     let mut written: HashSet<PathBuf> = HashSet::new();
     let mut missing_seen: HashSet<String> = HashSet::new();
+    let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
 
     for list in lists {
         let Some(list_dir) = list.parent() else {
@@ -57,13 +59,7 @@ pub fn copy_animation_hkx_under(root: &Path, index: &HkxIndex) -> io::Result<Hkx
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::copy(&src, &dest).map_err(|e| {
-                io::Error::new(
-                    e.kind(),
-                    format!("copy {} -> {}: {e}", src.display(), dest.display()),
-                )
-            })?;
-            report.copied += 1;
+            jobs.push((src, dest));
         }
     }
     Ok(report)
@@ -87,6 +83,8 @@ fn collect_animlists(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
+    copy_files(&jobs)?;
+    report.copied = jobs.len();
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
