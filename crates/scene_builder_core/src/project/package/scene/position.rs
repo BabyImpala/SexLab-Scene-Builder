@@ -107,10 +107,6 @@ impl Position {
         }
     }
 
-    /// All position (inter) tags on this position.
-    pub fn inter_tags(&self) -> Vec<InterType> {
-        self.tags.iter().filter_map(|t| InterType::parse(t)).collect()
-    }
     pub fn has_inter_tag(&self, tag: InterType) -> bool {
         self.tags.iter().any(|t| t == tag.as_str())
     }
@@ -143,9 +139,6 @@ impl Position {
         if !self.has_custom_tag(trimmed) {
             self.tags.push(trimmed.to_string());
         }
-    }
-    pub fn remove_custom_tag(&mut self, tag: &str) {
-        self.tags.retain(|t| !t.eq_ignore_ascii_case(tag));
     }
 
     pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<(), String> {

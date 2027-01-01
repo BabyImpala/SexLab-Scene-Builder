@@ -341,12 +341,6 @@ pub fn all_official_tags() -> impl Iterator<Item = OfficialTag> {
         }))
 }
 
-/// Looks up any official tag (scene/stage or position), ignoring case and whitespace.
-pub fn find_official_tag(tag: &str) -> Option<OfficialTag> {
-    let key = normalize_tag(tag);
-    all_official_tags().find(|t| normalize_tag(t.name) == key)
-}
-
 /// Official spelling of a scene or stage tag, or the trimmed input if custom.
 pub fn canonical_tag(tag: &str) -> String {
     let key = normalize_tag(tag);

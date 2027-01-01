@@ -228,11 +228,6 @@ impl InterType {
         TABLE.iter().find(|(_, name, _)| *name == s).map(|(t, ..)| *t)
     }
 
-    /// Integer discriminant used by the binary/SLAL export.
-    pub fn as_i32(self) -> i32 {
-        self as i32
-    }
-
     /// Short checkbox label, e.g. `aVaginal` -> "Vaginal (active)". `bKissing` has no active/passive form.
     pub fn label(self) -> String {
         let name = self.as_str();
