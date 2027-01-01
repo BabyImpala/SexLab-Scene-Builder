@@ -112,7 +112,7 @@ pub(crate) fn render_position_form(
                     });
                 }
                 if let Some(i) = remove_at {
-                    pos.event.remove(i);
+                    pos.remove_event(i);
                 }
 
                 card_gap(ui);

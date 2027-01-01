@@ -503,6 +503,9 @@ impl SceneBuilderApp {
                                     .unwrap_or_default();
                                 if let Some(slot) = pos.event.get_mut(event_idx) {
                                     *slot = stem;
+                                    if let Some(opts) = pos.slal_opts.fnis_opts.get_mut(event_idx) {
+                                        opts.clear();
+                                    }
                                 } else if event_idx == pos.event.len() {
                                     pos.event.push(stem);
                                 }

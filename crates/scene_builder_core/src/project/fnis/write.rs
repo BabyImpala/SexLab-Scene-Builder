@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use super::super::package::Package;
+use super::parse::FOOT_IK_DISABLE_OPTION;
 
 /// Split animation object string (comma-separated or space-separated).
 pub fn split_anim_objs(anim_obj: &str) -> Vec<String> {
@@ -205,8 +206,7 @@ impl Package {
                         event,
                         self.hkx_path(&file),
                         split_anim_objs(&pos.anim_obj),
-                        pos.slal_opts.foot_ik_disable,
-                        pos.slal_opts.fnis_opts.clone(),
+                        pos.event_fnis_opts(0).to_vec(),
                     ));
                 }
                 if stage_rows.is_empty() {
@@ -257,17 +257,21 @@ pub fn sanitize_anim_id(name: &str, fallback: &str) -> String {
     }
 }
 
+fn extra_for_event(extra: &[Vec<String>], idx: usize) -> &[String] {
+    extra.get(idx).map(Vec::as_slice).unwrap_or(&[])
+}
+
 fn make_fnis_lines(
     events: &[String],
     files: &[String],
     hash: &str,
     fixed_len: bool,
     anim_obj: &[String],
-    extra: &[String],
+    extra: &[Vec<String>],
 ) -> Vec<String> {
     // Single-event stages are plain `b` lines; sequenced stages are `s`/`+` chains.
     if events.len() == 1 {
-        let opts = slr_fnis_options(fixed_len, !anim_obj.is_empty(), extra);
+        let opts = slr_fnis_options(fixed_len, !anim_obj.is_empty(), extra_for_event(extra, 0));
         return vec![make_fnis_line(
             "b", &events[0], &files[0], hash, &opts, anim_obj,
         )];
@@ -278,41 +282,48 @@ fn make_fnis_lines(
         .enumerate()
         .map(|(i, event)| {
             let anim_type = if i == 0 { "s" } else { "+" };
-            let opts = slr_fnis_options(fixed_len && i == last, !anim_obj.is_empty(), extra);
+            let opts = slr_fnis_options(
+                fixed_len && i == last,
+                !anim_obj.is_empty(),
+                extra_for_event(extra, i),
+            );
             make_fnis_line(anim_type, event, &files[i], hash, &opts, anim_obj)
         })
         .collect()
 }
 
+fn merge_option_tokens<'a>(tokens: impl IntoIterator<Item = &'a str>) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for token in tokens {
+        if !out.iter().any(|t| t.eq_ignore_ascii_case(token)) {
+            out.push(token);
+        }
+    }
+    out.join(",")
+}
+
 fn slr_fnis_options(fixed_len: bool, has_anim_obj: bool, extra: &[String]) -> String {
-    let base = match (has_anim_obj, fixed_len) {
-        (false, false) => "md",
-        (false, true) => "md,a,Tn",
-        (true, false) => "o,md",
-        (true, true) => "o,md,a,Tn",
+    let base: &[&str] = match (has_anim_obj, fixed_len) {
+        (false, false) => &["md"],
+        (false, true) => &["md", "a", "Tn"],
+        (true, false) => &["o", "md"],
+        (true, true) => &["o", "md", "a", "Tn"],
     };
-    std::iter::once(base)
-        .chain(extra.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join(",")
+    // SLR never writes the foot-IK flag. It is stored with the options so SLAL can still emit it.
+    let extra = extra
+        .iter()
+        .map(String::as_str)
+        .filter(|t| !t.eq_ignore_ascii_case(FOOT_IK_DISABLE_OPTION));
+    merge_option_tokens(base.iter().copied().chain(extra))
 }
 
 // SLAL animations: each actor is an `s` line followed by `+` lines, un-hashed.
 
-// `AVbHumanoidFootIKDisable` appears only where SLAL sets it.
+type SlalStageRow = (String, String, Vec<String>, Vec<String>);
 
-// Stage rows: `(event, file_path, anim_objs, foot_ik_disable, extra_options)`.
-type SlalStageRow = (String, String, Vec<String>, bool, Vec<String>);
-
-fn slal_fnis_options(has_anim_obj: bool, foot_ik_disable: bool, extra: &[String]) -> String {
-    let mut opts: Vec<&str> = extra.iter().map(String::as_str).collect();
-    if has_anim_obj {
-        opts.push("o");
-    }
-    if foot_ik_disable {
-        opts.push("AVbHumanoidFootIKDisable");
-    }
-    opts.join(",")
+fn slal_fnis_options(has_anim_obj: bool, extra: &[String]) -> String {
+    let generated = has_anim_obj.then_some("o");
+    merge_option_tokens(generated.into_iter().chain(extra.iter().map(String::as_str)))
 }
 
 /// One actor's `s`/`+` block, without header or trailing blank line.
@@ -320,8 +331,8 @@ fn make_fnis_lines_slal_actor(stages: &[SlalStageRow]) -> Vec<String> {
     stages
         .iter()
         .enumerate()
-        .map(|(i, (event, file, anim_obj, foot_ik, extra))| {
-            let options = slal_fnis_options(!anim_obj.is_empty(), *foot_ik, extra);
+        .map(|(i, (event, file, anim_obj, extra))| {
+            let options = slal_fnis_options(!anim_obj.is_empty(), extra);
             let anim_type = if i == 0 { "s" } else { "+" };
             make_fnis_line(anim_type, event, file, "", &options, anim_obj)
         })

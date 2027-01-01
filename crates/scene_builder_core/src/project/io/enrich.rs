@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::fnis::parse::{
     FnisAnimFile, FnisAnimObjects, anim_objs_to_csv, fnis_tail_index, lookup_fnis_objects_in,
-    parse_fnis_anim_files, parse_fnis_event_files, parse_fnis_footik_keys, parse_fnis_list,
+    parse_fnis_anim_files, parse_fnis_event_files, parse_fnis_list,
 };
 use super::super::package::Package;
 use crate::project::package::scene::Scene;
@@ -285,11 +285,7 @@ impl Package {
             ..Default::default()
         };
         let mut merged: HashMap<String, FnisAnimObjects> = HashMap::new();
-        let mut footik: HashMap<String, FnisAnimObjects> = HashMap::new();
         for (_, text) in lists {
-            for key in parse_fnis_footik_keys(text) {
-                footik.insert(key, FnisAnimObjects::default());
-            }
             for (event, objs) in parse_fnis_list(text) {
                 merged.insert(event, objs);
             }
@@ -313,29 +309,18 @@ impl Package {
         }
         summary.unmatched_ids.sort();
 
-        if !footik.is_empty() {
-            let footik_tails = fnis_tail_index(&footik);
-            for scene in self.scenes.values_mut() {
-                for stage in &mut scene.stages {
-                    for pos in &mut stage.positions {
-                        let Some(event) = pos.event.first().filter(|e| !e.is_empty()) else {
-                            continue;
-                        };
-                        if lookup_fnis_objects_in(&footik, &footik_tails, event).is_some() {
-                            pos.slal_opts.foot_ik_disable = true;
-                        }
-                    }
-                }
-            }
-        }
         self.apply_fnis_anim_files(lists);
         Ok(summary)
     }
 
     fn apply_fnis_anim_files(&mut self, lists: &[FnisText]) {
         let mut by_event: HashMap<String, FnisAnimFile> = HashMap::new();
+        let mut by_stem: HashMap<String, FnisAnimFile> = HashMap::new();
         for (_, text) in lists {
             for file in parse_fnis_anim_files(text) {
+                by_stem
+                    .entry(file.stem.to_ascii_lowercase())
+                    .or_insert_with(|| file.clone());
                 by_event.entry(file.event.clone()).or_insert(file);
             }
         }
@@ -343,13 +328,17 @@ impl Package {
             for stage in &mut scene.stages {
                 for pos in &mut stage.positions {
                     let name = pos.slal_opts.event_name.trim().to_ascii_lowercase();
+                    let mut per_event = std::mem::take(&mut pos.slal_opts.fnis_opts);
+                    per_event.resize(pos.event.len(), Vec::new());
                     for (i, event) in pos.event.iter().enumerate() {
                         let key = event.trim().to_ascii_lowercase();
                         let file = (i == 0)
                             .then(|| by_event.get(&name))
                             .flatten()
                             .or_else(|| by_event.get(&key))
-                            .or_else(|| key.get(4..).and_then(|k| by_event.get(k)));
+                            .or_else(|| key.get(4..).and_then(|k| by_event.get(k)))
+                            .or_else(|| by_stem.get(&key))
+                            .or_else(|| key.get(4..).and_then(|k| by_stem.get(k)));
                         let Some(file) = file else {
                             continue;
                         };
@@ -359,10 +348,9 @@ impl Package {
                         } else {
                             self.hkx_dirs.insert(stem, file.dir.clone());
                         }
-                        if i == 0 {
-                            pos.slal_opts.fnis_opts = file.options.clone();
-                        }
+                        per_event[i] = file.options.clone();
                     }
+                    pos.slal_opts.fnis_opts = per_event;
                 }
             }
         }

@@ -16,6 +16,19 @@ use scene_builder_core::project::package::scene::stage::{Extra as StageExtra, St
 use scene_builder_core::project::slal::export::{
     scene_to_slal_animation, slal_actor_type, slal_timer_seconds,
 };
+use scene_builder_core::project::slal::import::SlalImportOptions;
+
+/// Imports a standalone SLAL JSON through the app's import path, with the optional
+/// tag and SLATE passes turned off.
+fn import_json_plain(json: PathBuf) -> Package {
+    let options = SlalImportOptions {
+        extra_slate_dirs: Vec::new(),
+        enforce_official_tags: false,
+        apply_slate: false,
+        improve_action_tags: false,
+    };
+    Package::import_slal_pack_with(json, None, &options).unwrap()
+}
 
 fn test_stage(id: &str, positions: Vec<Position>, sound: &str) -> Stage {
     Stage {
@@ -221,7 +234,7 @@ fn slal_import_parses_literal_type_as_all_genders_enabled() {
                 {"type":"type","stages":[{"id":"Anubs_ABG_A1_S1"}]}]}]}"#,
     )
     .unwrap();
-    let pack = Package::parse_slal_json(json).unwrap();
+    let pack = import_json_plain(json);
     let scene = pack.scenes.values().next().unwrap();
     let pos = &scene.stages[0].positions[0];
     assert!(pos.sex.male && pos.sex.female && pos.sex.futa);
@@ -243,7 +256,7 @@ fn slal_stage_timers(dir: &str, stages: &str) -> Vec<f32> {
         ),
     )
     .unwrap();
-    let pack = Package::parse_slal_json(json).unwrap();
+    let pack = import_json_plain(json);
     let _ = fs::remove_dir_all(&tmp);
     let scene = pack.scenes.values().next().unwrap();
     scene.stages.iter().map(|s| s.extra.fixed_len).collect()
@@ -376,7 +389,7 @@ fn slal_import_sets_event_name_from_stage_id() {
                 {"type":"Male","stages":[{"id":"Anubs_ABG_A2_S1"},{"id":"Anubs_ABG_A2_S2"}]}]}]}"#,
     )
     .unwrap();
-    let pack = Package::parse_slal_json(json).unwrap();
+    let pack = import_json_plain(json);
     let scene = pack.scenes.values().next().unwrap();
     let names: Vec<_> = scene
         .stages
@@ -793,8 +806,18 @@ fn slal_footik_flag_round_trips_from_fnis_list_to_slal_export_only() {
     .unwrap();
     pack.enrich_from_fnis_animlists(&[src]).unwrap();
     let scene = pack.scenes.values().next().unwrap();
-    assert!(scene.stages[0].positions[0].slal_opts.foot_ik_disable);
-    assert!(!scene.stages[1].positions[0].slal_opts.foot_ik_disable);
+    assert!(
+        scene.stages[0].positions[0]
+            .event_fnis_opts(0)
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case("AVbHumanoidFootIKDisable"))
+    );
+    assert!(
+        !scene.stages[1].positions[0]
+            .event_fnis_opts(0)
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case("AVbHumanoidFootIKDisable"))
+    );
 
     let out = tmp.join("out");
     pack.write_fnis_files_slal(&out).unwrap();
@@ -809,6 +832,35 @@ fn slal_footik_flag_round_trips_from_fnis_list_to_slal_export_only() {
     assert!(
         list.contains("+ Anubs_ABG_A1_S2 Anubs_ABG_A1_S2.hkx"),
         "{list}"
+    );
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn fnis_options_are_kept_per_event_in_a_sequence() {
+    let mut scene = two_stage_scene("sc2", "Seq", "Seq_A1_S1", "Seq_A1_S2");
+    scene.stages[0].positions[0].event = vec!["Seq_A1_S1".into(), "Seq_A1_S2".into()];
+    let mut pack = Package::new();
+    pack.pack_name = "TestPack".into();
+    pack.scenes.insert(scene.id.clone(), scene);
+
+    let tmp = std::env::temp_dir().join(format!("slsb_per_event_opts_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let src = tmp.join("FNIS_Src_List.txt");
+    fs::write(
+        &src,
+        "Version V1.0\r\n\r\ns Seq_A1_S1 Seq_A1_S1.hkx\r\n+ -md,AVbHumanoidFootIKDisable Seq_A1_S2 Seq_A1_S2.hkx\r\n",
+    )
+    .unwrap();
+    pack.enrich_from_fnis_animlists(&[src]).unwrap();
+
+    let pos = &pack.scenes.values().next().unwrap().stages[0].positions[0];
+    assert_eq!(pos.slal_opts.fnis_opts.len(), 2);
+    assert!(pos.event_fnis_opts(0).is_empty());
+    assert_eq!(
+        pos.event_fnis_opts(1).to_vec(),
+        vec!["md".to_string(), "AVbHumanoidFootIKDisable".to_string()]
     );
     let _ = fs::remove_dir_all(&tmp);
 }
@@ -852,7 +904,7 @@ fn slal_import_and_export_convert_legacy_offsets_and_invisfurn_anchors() {
     )
     .unwrap();
 
-    let pack = Package::parse_slal_json(json).unwrap();
+    let pack = import_json_plain(json);
     let find = |name: &str| pack.scenes.values().find(|s| s.name == name).unwrap();
 
     // Multi-actor InvisFurn Table: CalcCenterAdjuster halves 56 -> 28,
@@ -980,7 +1032,12 @@ fn import_slal_specific_json_from_multi_pack_mod_resolves_root_and_enriches() {
     let h_scene = human_pack.scenes.values().next().unwrap();
     assert_eq!(h_scene.name, "Human Scene");
     assert_eq!(h_scene.stages[0].positions[0].anim_obj, "AOBed");
-    assert!(h_scene.stages[0].positions[0].slal_opts.foot_ik_disable);
+    assert!(
+        h_scene.stages[0].positions[0]
+            .event_fnis_opts(0)
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case("AVbHumanoidFootIKDisable"))
+    );
     assert_eq!(h_scene.stages[0].positions[0].event, vec!["HScene_A1_S1"]);
 
     // Importing Anub_Creature.json (no source file, and character/animations only has "Anub")

@@ -152,13 +152,6 @@ impl Package {
         Ok(prjct)
     }
 
-    /// Parses a SLAL JSON file into a Package, anchoring InvisFurn scenes to the pack name.
-    pub fn parse_slal_json(path: PathBuf) -> Result<Package, String> {
-        let mut prjct = Self::parse_slal_json_without_furniture(path)?;
-        prjct.apply_invisfurn_anchors();
-        Ok(prjct)
-    }
-
     /// Parses a SLAL JSON file into a Package. Furniture stays unset until the AnimDirName is
     /// known.
     fn parse_slal_json_without_furniture(path: PathBuf) -> Result<Package, String> {
@@ -308,6 +301,7 @@ fn apply_event_to_position(
     // `event` is repointed at the real .hkx later on pack import
     edit_position.slal_opts.event_name = id.clone();
     edit_position.event = vec![id];
+    edit_position.slal_opts.fnis_opts.clear();
     edit_position.slal_opts.add_cum = actor_add_cum;
 
     // SLAL stage offsets (Skyrim: X=side, Y=forward, Z=up)

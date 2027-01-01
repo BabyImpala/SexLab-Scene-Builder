@@ -1,6 +1,6 @@
 //! Reads FNIS AnimList files. Writing is in [`super::write`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// One AnimList line's AnimObjects, keyed later by event name (lowercase).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -66,13 +66,16 @@ pub fn parse_fnis_list(text: &str) -> HashMap<String, FnisAnimObjects> {
     out
 }
 
+/// FNIS option token that disables foot IK. Kept in the option list like any other token.
+pub const FOOT_IK_DISABLE_OPTION: &str = "AVbHumanoidFootIKDisable";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FnisAnimFile {
     pub event: String,
     pub stem: String,
     /// Folder of the file relative to the list, `\`-separated, empty if beside it.
     pub dir: String,
-    /// Options other than `o` and `AVbHumanoidFootIKDisable`, which are modeled separately.
+    /// Every option token on this line except `o`, which is derived from the AnimObjects.
     pub options: Vec<String>,
 }
 
@@ -104,11 +107,7 @@ pub fn parse_fnis_anim_files(text: &str) -> Vec<FnisAnimFile> {
             .iter()
             .filter_map(|t| t.strip_prefix('-'))
             .flat_map(|t| t.split(','))
-            .filter(|o| {
-                !o.is_empty()
-                    && !o.eq_ignore_ascii_case("o")
-                    && !o.eq_ignore_ascii_case("AVbHumanoidFootIKDisable")
-            })
+            .filter(|o| !o.is_empty() && !o.eq_ignore_ascii_case("o"))
             .map(str::to_string)
             .collect();
         out.push(FnisAnimFile {
@@ -127,54 +126,6 @@ pub fn parse_fnis_event_files(text: &str) -> Vec<(String, String)> {
         .into_iter()
         .map(|f| (f.event, f.stem))
         .collect()
-}
-
-/// Lowercase event names *and* file stems of every AnimList line whose option block carries
-/// `AVbHumanoidFootIKDisable` (any line type, case-insensitive).
-pub fn parse_fnis_footik_keys(text: &str) -> HashSet<String> {
-    let mut out = HashSet::new();
-    for line in text.lines() {
-        let line = line.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() || line.starts_with('\'') {
-            continue;
-        }
-        let splits: Vec<&str> = line.split_whitespace().collect();
-        let flagged = splits.iter().any(|t| {
-            t.strip_prefix('-').is_some_and(|rest| {
-                rest.split(',')
-                    .any(|o| o.eq_ignore_ascii_case("AVbHumanoidFootIKDisable"))
-            })
-        });
-        if !flagged {
-            continue;
-        }
-        let Some(i) = splits.iter().position(|t| t.to_ascii_lowercase().ends_with(".hkx")) else {
-            continue;
-        };
-        if i == 0 {
-            continue;
-        }
-        let event = splits[i - 1];
-        if event.starts_with('-') || event.len() <= 1 {
-            continue;
-        }
-        out.insert(event.to_ascii_lowercase());
-        let file = splits[i].replace('\\', "/");
-        let file = file.rsplit('/').next().unwrap_or(&file);
-        let stem = &file[..file.len() - ".hkx".len()];
-        if !stem.is_empty() {
-            out.insert(stem.to_ascii_lowercase());
-        }
-    }
-    out
-}
-
-/// Matches a project event id against FNIS keys, with or without its SLR hash prefix.
-pub fn lookup_fnis_objects<'a>(
-    map: &'a HashMap<String, FnisAnimObjects>,
-    event: &str,
-) -> Option<(&'a str, &'a FnisAnimObjects)> {
-    lookup_fnis_objects_in(map, &fnis_tail_index(map), event)
 }
 
 /// Map from each key minus its first 4 chars to the full key, for [`lookup_fnis_objects_in`].
@@ -208,64 +159,4 @@ pub fn anim_objs_to_csv(objs: &[String]) -> String {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(",")
-}
-
-/// FNIS option tokens that SLR and the SLAL importer already control, so authors never repeat them in their
-/// `-option,option` block. Same exclusion set as the converter, compared case-insensitively.
-const CONTROLLED_OPTIONS: &[&str] = &["avbhumanoidfootikdisable", "tn", "o", "a", "md"];
-
-/// Extra author-supplied AnimList options per `.hkx` token, excluding controlled options.
-pub fn parse_unique_anim_options(text: &str) -> HashMap<String, Vec<String>> {
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('\'') {
-            continue;
-        }
-        let splits: Vec<&str> = line.split_whitespace().collect();
-        let Some(first) = splits.first() else {
-            continue;
-        };
-        // Same BOM-tolerant check as `parse_fnis_list`, so a stray BOM or mojibake prefix still matches.
-        let first_lower = first.to_ascii_lowercase();
-        if first_lower == "version" || first_lower.ends_with("version") {
-            continue;
-        }
-
-        let mut anim_file_name: Option<&str> = None;
-        let mut has_event_name = false;
-        let mut options: Vec<String> = Vec::new();
-
-        for (i, split) in splits.iter().enumerate() {
-            if split.len() <= 1 {
-                continue;
-            } else if let Some(rest) = split.strip_prefix('-') {
-                for item in rest.split(',') {
-                    if !CONTROLLED_OPTIONS.iter().any(|c| c.eq_ignore_ascii_case(item))
-                        && !options.iter().any(|o| o.eq_ignore_ascii_case(item))
-                    {
-                        options.push(item.to_string());
-                    }
-                }
-            } else if split.to_ascii_lowercase().contains(".hkx") {
-                anim_file_name = Some(split);
-                // A preceding event-name token exists.
-                has_event_name = i > 0;
-            }
-        }
-
-        if let Some(file_name) = anim_file_name {
-            if has_event_name && !options.is_empty() {
-                out.insert(file_name.to_string(), options);
-            }
-        }
-    }
-    out
-}
-
-/// Builds the `-option,...,md` list for one AnimList line, with extra options first.
-pub fn extra_options_with_md(extra: &[String]) -> String {
-    let mut all: Vec<&str> = extra.iter().map(String::as_str).collect();
-    all.push("md");
-    all.join(",")
 }

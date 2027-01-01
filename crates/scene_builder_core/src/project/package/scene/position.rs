@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 use super::position_info::PositionInfo;
-use crate::definitions::{InterType, Offset, Sex, Stripping};
+use crate::definitions::{Offset, Sex, Stripping};
 use crate::encode_binary::EncodeBinary;
 
 /// Accepts a string or a list for `event` in source JSON/YAML.
@@ -56,9 +56,7 @@ pub struct SlalOpts {
     #[serde(default)]
     pub strap_on: bool,
     #[serde(default)]
-    pub foot_ik_disable: bool,
-    #[serde(default)]
-    pub fnis_opts: Vec<String>,
+    pub fnis_opts: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -107,46 +105,27 @@ impl Position {
         }
     }
 
-    pub fn has_inter_tag(&self, tag: InterType) -> bool {
-        self.tags.iter().any(|t| t == tag.as_str())
-    }
-    pub fn add_inter_tag(&mut self, tag: InterType) {
-        if !self.has_inter_tag(tag) {
-            self.tags.push(tag.as_str().to_string());
-        }
-    }
-    pub fn remove_inter_tag(&mut self, tag: InterType) {
-        self.tags.retain(|t| t != tag.as_str());
+    /// Author FNIS option tokens for event `idx`; empty when none were recorded.
+    pub fn event_fnis_opts(&self, idx: usize) -> &[String] {
+        self.slal_opts.fnis_opts.get(idx).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    /// All non-reserved (custom) tags on this position.
-    pub fn custom_tags(&self) -> Vec<String> {
-        self.tags
-            .iter()
-            .filter(|t| InterType::parse(t).is_none())
-            .cloned()
-            .collect()
+    /// Removes event `idx` and its option list, keeping the two lists aligned.
+    pub fn remove_event(&mut self, idx: usize) {
+        if idx < self.event.len() {
+            self.event.remove(idx);
+        }
+        if idx < self.slal_opts.fnis_opts.len() {
+            self.slal_opts.fnis_opts.remove(idx);
+        }
     }
-    pub fn has_custom_tag(&self, tag: &str) -> bool {
-        self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
-    }
+
     pub fn has_strap_on(&self) -> bool {
         self.slal_opts.strap_on
     }
 
     pub fn set_strap_on(&mut self, on: bool) {
         self.slal_opts.strap_on = on;
-    }
-
-    /// Add a custom tag; reserved position-tag names are rejected (no-op).
-    pub fn add_custom_tag(&mut self, tag: &str) {
-        let trimmed = tag.trim();
-        if trimmed.is_empty() || InterType::parse(trimmed).is_some() {
-            return;
-        }
-        if !self.has_custom_tag(trimmed) {
-            self.tags.push(trimmed.to_string());
-        }
     }
 
     pub fn update_to_latest_version(&mut self, old_version: u8) -> Result<(), String> {
