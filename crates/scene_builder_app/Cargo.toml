@@ -16,6 +16,9 @@ path = "src/main.rs"
 scene_builder_core = { path = "../scene_builder_core" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
+graphlay = "=0.5.0"
+connector-routing = "=0.3.1"
+kurbo = "0.13"
 rfd = "0.15"
 open = "5"
 dirs = "6"

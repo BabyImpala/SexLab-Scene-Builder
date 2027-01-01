@@ -45,13 +45,13 @@ impl GraphView {
 
     /// Multiply current zoom by a factor (clamped to valid range).
     pub fn zoom_by(&mut self, factor: f32) {
-        self.zoom = (self.zoom * factor).clamp(constants::ZOOM_MIN, constants::ZOOM_MAX);
+        self.zoom = (self.zoom * factor).clamp(f32::MIN_POSITIVE, constants::ZOOM_MAX);
     }
 
     /// Zoom keeping the world point under `screen_pos` fixed.
     pub fn zoom_at(&mut self, rect: Rect, screen_pos: Pos2, factor: f32) {
         let world = self.screen_to_world(rect, screen_pos);
-        self.zoom = (self.zoom * factor).clamp(constants::ZOOM_MIN, constants::ZOOM_MAX);
+        self.zoom = (self.zoom * factor).clamp(f32::MIN_POSITIVE, constants::ZOOM_MAX);
         self.pan = (screen_pos - rect.center()) / self.zoom - world.to_vec2();
     }
 
@@ -86,7 +86,7 @@ impl GraphView {
         let avail_h = (rect.height() - pad * 2.0).max(1.0);
         // Zoom so content fills the canvas.
         self.zoom = (avail_w / content_w).min(avail_h / content_h).clamp(
-            constants::ZOOM_MIN,
+            f32::MIN_POSITIVE,
             constants::ZOOM_MAX.min(constants::FIT_VIEW_MAX_ZOOM),
         );
         self.pan = -bounds.center().to_vec2();

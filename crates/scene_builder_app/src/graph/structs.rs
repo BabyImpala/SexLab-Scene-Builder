@@ -7,6 +7,8 @@ use scene_builder_core::definitions::{NanoID, Node};
 use scene_builder_core::project::package::scene::Scene;
 use scene_builder_core::project::package::scene::stage::Stage;
 
+use super::links::routing::LinkRoutes;
+
 /// Viewport and interaction state for the graph canvas.
 #[derive(Debug, Clone)]
 pub struct GraphView {
@@ -20,7 +22,7 @@ pub struct GraphView {
     pub(crate) redo_stack: Vec<GraphSnapshot>, // Redo stack of graph snapshots.
     pub(crate) connect_trail: Vec<Pos2>, // Freehand pencil stroke of the link being drawn (screen space).
     pub(crate) connect_drag: Option<NanoID>, // Port-drag connect in progress (source node ID).
-    pub(crate) selected_edge: Option<(NanoID, NanoID)>, // Selected link (source, destination), if any.
+    pub(crate) selected_link: Option<(NanoID, NanoID)>, // Selected link (source, destination), if any.
     pub(crate) reconnect_drag: Option<(NanoID, NanoID)>, // Arrowhead drag in progress (source, destination being moved).
     pub(crate) raised: Option<NanoID>, // Stage last selected or dragged; drawn in front of the others.
     pub(crate) unedited: HashSet<NanoID>, // Cloned / inserted stages the user hasn't edited yet (this session).
@@ -29,8 +31,17 @@ pub struct GraphView {
     pub(crate) drag_accum: Vec2, // Accumulated drag delta since press (for threshold detection).
     pub(crate) panning_bg: bool, // Whether user is currently panning the background (not a node).
     pub(crate) drag_snapshot: Option<GraphSnapshot>, // Snapshot taken at drag start (for undo if position changes).
-    pub(crate) edge_menu: Option<((NanoID, NanoID), Pos2)>, // Right-click menu on a link ((source, destination) + screen pos).
+    pub(crate) link_menu: Option<((NanoID, NanoID), Pos2)>, // Right-click menu on a link ((source, destination) + screen pos).
     pub(crate) node_menu: Option<(NanoID, Pos2)>, // Right-click menu on a node (stage ID + screen pos).
+    pub(crate) route_cache: RouteCache, // World-space link routes, reused across frames until the layout changes.
+}
+
+/// Routed link paths in world space. Routing depends only on node positions and links, not on pan or zoom,
+/// so the routes are rebuilt only when `signature` changes instead of on every frame.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RouteCache {
+    pub(crate) signature: (u64, u64),
+    pub(crate) routes: LinkRoutes,
 }
 
 impl Default for GraphView {
@@ -46,7 +57,7 @@ impl Default for GraphView {
             redo_stack: Vec::new(),
             connect_trail: Vec::new(),
             connect_drag: None,
-            selected_edge: None,
+            selected_link: None,
             reconnect_drag: None,
             raised: None,
             unedited: HashSet::new(),
@@ -55,8 +66,9 @@ impl Default for GraphView {
             drag_accum: Vec2::ZERO,
             panning_bg: false,
             drag_snapshot: None,
-            edge_menu: None,
+            link_menu: None,
             node_menu: None,
+            route_cache: RouteCache::default(),
         }
     }
 }
@@ -73,7 +85,7 @@ pub enum GraphAction {
     CloneStageTo(NanoID), // User chose "Clone to…" — prompts for target scene.
     Arrange,              // User requested auto-arrange.
     ClearCanvas,          // User asked to clear the canvas (app confirms before wiping).
-    Dirty,                // Scene graph mutated (edge added/removed, stage added/removed...).
+    Dirty,                // Scene graph mutated (link added/removed, stage added/removed...).
     AddStage,             // Add the first stage to an empty scene.
     /// Insert a stage into the link from `from` to `via` (`from → new → via`).
     InsertStage {

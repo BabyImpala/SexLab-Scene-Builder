@@ -5,6 +5,7 @@ use scene_builder_core::project::package::scene::stage::Stage;
 
 use super::header_buttons::{NodeHeaderButton, draw_node_header_buttons};
 use super::status_icons::{NodeStatusIcon, draw_node_status_icon};
+use crate::config::constants;
 use crate::theme::{colors, sizing};
 
 /// Draws a stage node card. Returns the rects of its clickable header buttons.
@@ -73,13 +74,18 @@ pub(crate) fn draw_graph_node(
 
     // Header separator line
     let header_bottom = node_rect.top() + sizing::NODE_HEADER_H * z;
-    painter.line_segment(
-        [
-            Pos2::new(node_rect.left() + 3.0 * line_w, header_bottom),
-            Pos2::new(node_rect.right() - 3.0 * line_w, header_bottom),
-        ],
-        Stroke::new(2.0 * z.clamp(0.5, 1.2), Color32::BLACK),
-    );
+    let show_text = z >= constants::NODE_TEXT_MIN_ZOOM;
+
+    // Header separator line
+    if show_text {
+        painter.line_segment(
+            [
+                Pos2::new(node_rect.left() + 3.0 * line_w, header_bottom),
+                Pos2::new(node_rect.right() - 3.0 * line_w, header_bottom),
+            ],
+            Stroke::new(2.0 * z.clamp(0.5, 1.2), Color32::BLACK),
+        );
+    }
 
     // Status icons in header
     let mut status: Vec<(NodeStatusIcon, Color32, &str)> = Vec::new();
@@ -181,13 +187,15 @@ pub(crate) fn draw_graph_node(
         node_rect.center().x,
         header_bottom + (node_rect.bottom() - header_bottom) * 0.5,
     );
-    painter.text(
-        name_area_center,
-        egui::Align2::CENTER_CENTER,
-        text,
-        name_font,
-        colors::GRAPH_NODE_TEXT,
-    );
+    if show_text {
+        painter.text(
+            name_area_center,
+            egui::Align2::CENTER_CENTER,
+            text,
+            name_font,
+            colors::GRAPH_NODE_TEXT,
+        );
+    }
 
     buttons
 }
@@ -200,6 +208,9 @@ pub(crate) fn on_node_border(
     world_to_screen: impl Fn(Rect, Pos2) -> Pos2,
     zoom: f32,
 ) -> bool {
+    if zoom < constants::LINK_DRAW_MIN_ZOOM {
+        return false;
+    }
     let tl = world_to_screen(rect, pos);
     let br = world_to_screen(
         rect,

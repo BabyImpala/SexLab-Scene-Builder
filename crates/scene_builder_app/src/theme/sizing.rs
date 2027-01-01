@@ -191,13 +191,17 @@ pub const NODE_HEADER_H: f32 = 44.0; // Header area height within the node card 
 pub const GRID_STEP: f32 = 90.0; // Soft major grid spacing in world units.
 pub const NODE_ICON_HIT: f32 = 22.0; // Status / hover control size in world pixels (scales with zoom).
 pub const NODE_NAME_FONT_PX: f32 = 18.0; // Stage name size in world pixels.
-pub const EDGE_FAN_BASE_SPACING: f32 = 18.0; // Base spacing between fanned-out sibling edges leaving the same node.
-pub const EDGE_FAN_MIN_SPACING: f32 = 6.0; // Minimum spacing between fanned-out sibling edges.
 
-pub const EDGE_STUB_LEN: f32 = 24.0; // Edge stub length (port offset in world units).
-pub const EDGE_ARROW_LEN: f32 = 13.0; // Arrowhead length along the edge direction (world units).
-pub const EDGE_ARROW_HALF_H: f32 = 5.5; // Arrowhead half-height across the edge direction (world units).
+pub const LINK_COLUMN_GAP: f32 = 320.0; // Gap between tree columns.
+pub const TREE_ROW_GAP: f32 = 90.0; // Gap between cards in a column; fits the widest link lane from both sides.
+pub const LINK_PORT_STUB: f32 = 44.0; // Straight run out of a card; longer than the widest clearance.
+pub const LINK_LANE_GAP: f32 = 10.0; // Extra clearance per detour lane.
+pub const LINK_CLEARANCE: f32 = 18.0; // Distance links keep from cards; under half of ENSURE_NODE_GAP.
+pub const LINK_ARROW_LEN: f32 = 13.0; // Arrowhead length along the link direction (world units).
+pub const LINK_ARROW_HALF_H: f32 = 5.5; // Arrowhead half-height across the link direction (world units).
 pub const LINK_CORNER_RADIUS: f32 = 14.0; // Rounded polyline corner radius (world units).
+pub const RETURN_TAG_MIN_SPAN: f32 = 1.5 * (NODE_CARD_W + LINK_COLUMN_GAP); // Links going further back than this show as a tag.
+pub const RETURN_TAG_FONT: f32 = 24.0; // Return tag text size (world units).
 
 pub const TOOLBAR_BTN_W: f32 = 22.0; // Canvas dock button size.
 pub const TOOLBAR_BTN_H: f32 = 18.0;
@@ -226,7 +230,6 @@ pub const DIRTY_ICON_SPACING: f32 = 4.0; // Spacing after the dirty icon.
 pub const SCENE_NAME_FONT_SIZE: f32 = 16.0; // Scene name font size.
 pub const SCENE_NAME_WIDTH_PAD: f32 = 8.0; // Padding subtracted from available width for the scene name field.
 pub const SCENE_NAME_MIN_W: f32 = 60.0; // Minimum desired width for the scene name field.
-pub const REAL_CANVAS_MIN_W: f32 = 1.0; // Minimum canvas width to consider it "real" (for arrange).
 
 pub const POS_GAP_FEW: f32 = 12.0; // Gap for ≤2 position cards.
 pub const POS_GAP_MEDIUM: f32 = 10.0; // Gap for 3 position cards.

@@ -1,14 +1,16 @@
 //! Graph canvas: rendering and input handling.
 
-use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 use egui::{Pos2, Rect, Sense, Stroke, Vec2};
 use scene_builder_core::definitions::NanoID;
 use scene_builder_core::project::package::scene::Scene;
 
 use super::super::links::add_stage_buttons::{compute_add_stage_buttons, draw_add_stage_buttons};
-use super::super::links::edges::{
-    arrowhead_handle, compute_edge_path, dist_to_polyline, draw_edge_path,
+use super::super::links::routing::{
+    arrowhead_handle, dist_to_polyline, drag_links, draw_link_path, route_links, rubber_band_start,
 };
 use super::super::nodes::draw::{draw_graph_node, on_node_border};
 use super::super::nodes::header_buttons::NodeHeaderButton;
@@ -20,7 +22,7 @@ use crate::config::constants;
 use crate::graph::canvas::pencil_cursor::draw_pencil_cursor;
 use crate::theme::{colors, sizing};
 
-/// Run the graph canvas UI (grid, edges, nodes, input) and return the resulting action.
+/// Run the graph canvas UI (grid, links, nodes, input) and return the resulting action.
 pub(crate) fn render_graph_canvas_ui(
     view: &mut GraphView,
     ui: &mut egui::Ui,
@@ -30,7 +32,7 @@ pub(crate) fn render_graph_canvas_ui(
     let mut dirty = false;
     // Node moved by dragging: undoable, but a view change, not an unsaved edit.
     let mut moved = false;
-    let mut opened_edge_menu = false;
+    let mut opened_link_menu = false;
     let mut opened_node_menu = false;
     let (response, mut painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let is_dark = ui.visuals().dark_mode;
@@ -95,84 +97,84 @@ pub(crate) fn render_graph_canvas_ui(
             .map(|(id, _)| id.clone())
     };
 
-    // Edge rendering
-    let edge_color = palette.graph.edge;
-    let bidir_color = palette.graph.bidir_edge;
-    let edge_stroke = Stroke::new(
-        constants::EDGE_STROKE_BASE
-            * view.zoom.clamp(
-                constants::EDGE_STROKE_ZOOM_MIN,
-                constants::EDGE_STROKE_ZOOM_MAX,
-            ),
-        edge_color,
+    // Link rendering
+    let link_color = palette.graph.link;
+    let bidir_color = palette.graph.bidir_link;
+    let link_stroke = Stroke::new(
+        constants::LINK_STROKE_BASE * view.zoom.min(constants::LINK_STROKE_ZOOM_MAX),
+        link_color,
     );
     let bidir_stroke = Stroke::new(
-        constants::BIDIR_EDGE_STROKE_BASE
-            * view.zoom.clamp(
-                constants::EDGE_STROKE_ZOOM_MIN,
-                constants::EDGE_STROKE_ZOOM_MAX,
-            ),
+        constants::BIDIR_LINK_STROKE_BASE * view.zoom.min(constants::LINK_STROKE_ZOOM_MAX),
         bidir_color,
     );
-    let mut edge_paths: Vec<(NanoID, NanoID, Vec<Pos2>)> = Vec::new();
-    // World-space card rects: links are routed around every node other than their own two.
-    let world_rects: Vec<(NanoID, Rect)> = nodes_hashmap
-        .iter()
-        .map(|(nid, p)| {
-            (
-                nid.clone(),
-                Rect::from_min_size(*p, Vec2::new(sizing::NODE_CARD_W, sizing::NODE_CARD_H)),
-            )
-        })
-        .collect();
+    let mut link_paths: Vec<(NanoID, NanoID, Vec<Pos2>)> = Vec::new();
+
+    // Routes are cached in world space and rebuilt only when the layout or the links change, so
+    // panning, zooming and hovering do not re-route every link.
+    let signature = route_signature(&nodes_hashmap, scene);
+    let dragged = view.dragging_node.as_ref();
+    let dragged = dragged.filter(|_| ui.input(|i| i.pointer.primary_down()));
+    if let Some(id) = dragged.filter(|_| view.route_cache.signature != signature) {
+        drag_links(&mut view.route_cache.routes, &nodes_hashmap, scene, id);
+        // Never matches a real layout, so the drop re-routes even if the card ends where it began.
+        view.route_cache.signature = (0, 0);
+    } else if view.route_cache.signature != signature {
+        view.route_cache.routes = route_links(&nodes_hashmap, scene);
+        view.route_cache.signature = signature;
+    }
+    let routes = &view.route_cache.routes;
+
+    // Long return links show while the pointer is over their source card and hide when it leaves;
+    // a click does not pin them. They stay out of the way while a card is dragged.
+    let dragging_card = view.dragging_node.is_some() && ui.input(|i| i.pointer.primary_down());
+    let hovered_node = hover_pos.filter(|_| !dragging_card).and_then(|p| topmost_node_at(p));
+    let mut hidden: HashMap<NanoID, Vec<NanoID>> = HashMap::new();
 
     for (id, node) in &scene.graph {
-        let Some(from) = nodes_hashmap.get(id).copied() else {
-            continue;
-        };
-        let sibling_count = node.dest.len();
         for (sib_idx, dest) in node.dest.iter().enumerate() {
-            let Some(to) = nodes_hashmap.get(dest).copied() else {
-                continue;
-            };
-            let is_bidir = scene
-                .graph
-                .get(dest)
-                .is_some_and(|back| back.dest.iter().any(|d| d == id));
             // The link whose arrowhead is being dragged is shown as a rubber band instead.
             if view.reconnect_drag.as_ref() == Some(&(id.clone(), dest.clone())) {
                 continue;
             }
-            let is_selected_edge = view.selected_edge.as_ref() == Some(&(id.clone(), dest.clone()));
-            let stroke = if is_selected_edge {
-                Stroke::new(edge_stroke.width * 1.5, palette.accent)
+            let long_return = nodes_hashmap
+                .get(id)
+                .zip(nodes_hashmap.get(dest))
+                .is_some_and(|(from, to)| from.x - to.x > sizing::RETURN_TAG_MIN_SPAN);
+            if long_return
+                && hovered_node.as_ref() != Some(id)
+                && view.selected_link.as_ref() != Some(&(id.clone(), dest.clone()))
+            {
+                hidden.entry(id.clone()).or_default().push(dest.clone());
+                continue;
+            }
+            let Some(world_path) = routes
+                .get(id)
+                .and_then(|row| row.get(sib_idx))
+                .and_then(|route| route.as_ref())
+            else {
+                continue;
+            };
+            let path: Vec<Pos2> =
+                world_path.iter().map(|p| view.world_to_screen(rect, *p)).collect();
+            // Links entirely off the canvas are neither drawn nor hit-tested.
+            if !Rect::from_points(&path).intersects(rect.expand(constants::LINK_CULL_MARGIN)) {
+                continue;
+            }
+            let is_bidir = scene
+                .graph
+                .get(dest)
+                .is_some_and(|back| back.dest.iter().any(|d| d == id));
+            let is_selected_link = view.selected_link.as_ref() == Some(&(id.clone(), dest.clone()));
+            let stroke = if is_selected_link {
+                Stroke::new(link_stroke.width * 1.5, palette.accent)
             } else if is_bidir {
                 bidir_stroke
             } else {
-                edge_stroke
+                link_stroke
             };
-            let fan_offset = if sibling_count > 1 {
-                let spacing = (sizing::EDGE_FAN_BASE_SPACING / (sibling_count as f32).sqrt())
-                    .max(sizing::EDGE_FAN_MIN_SPACING);
-                (sib_idx as f32 - (sibling_count as f32 - 1.0) * 0.5) * spacing
-            } else {
-                0.0
-            };
-            let obstacles: Vec<Rect> = world_rects
-                .iter()
-                .filter(|(nid, _)| nid != id && nid != dest)
-                .map(|(_, r)| *r)
-                .collect();
-            let path = compute_edge_path(
-                |r, p| view.world_to_screen(r, p),
-                rect,
-                from,
-                to,
-                fan_offset,
-                &obstacles,
-            );
-            draw_edge_path(&painter, &path, stroke, view.zoom);
-            edge_paths.push((id.clone(), dest.clone(), path));
+            draw_link_path(&painter, &path, stroke, view.zoom);
+            link_paths.push((id.clone(), dest.clone(), path));
         }
     }
 
@@ -196,10 +198,10 @@ pub(crate) fn render_graph_canvas_ui(
     if let (Some((from_id, _)), Some(pointer)) = (&view.reconnect_drag, hover_pos) {
         if let Some(from) = nodes_hashmap.get(from_id).copied() {
             let pointer_world = view.screen_to_world(rect, pointer);
-            let (start_world, _) = super::super::links::edges::best_port(from, pointer_world);
+            let start_world = rubber_band_start(from, pointer_world);
             let start = view.world_to_screen(rect, start_world);
-            let band = Stroke::new(edge_stroke.width * 1.5, palette.accent);
-            draw_edge_path(&painter, &[start, pointer], band, view.zoom);
+            let band = Stroke::new(link_stroke.width * 1.5, palette.accent);
+            draw_link_path(&painter, &[start, pointer], band, view.zoom);
             if let Some(target) = topmost_node_at(pointer) {
                 if &target != from_id {
                     if let Some((_, r)) = node_rects.iter().find(|(id, _)| *id == target) {
@@ -217,7 +219,7 @@ pub(crate) fn render_graph_canvas_ui(
 
     // Right-click: a node opens the node menu, a link the link menu; elsewhere closes them.
     if response.secondary_clicked() {
-        view.edge_menu = None;
+        view.link_menu = None;
         view.node_menu = None;
         if let Some(pos) = pointer_pos {
             if !view.locked {
@@ -227,13 +229,13 @@ pub(crate) fn render_graph_canvas_ui(
                 }
             }
             if !view.locked && topmost_node_at(pos).is_none() {
-                let hit = edge_paths
+                let hit = link_paths
                     .iter()
-                    .find(|(_, _, path)| dist_to_polyline(pos, path) <= constants::EDGE_HIT_DIST)
+                    .find(|(_, _, path)| dist_to_polyline(pos, path) <= constants::LINK_HIT_DIST)
                     .map(|(a, b, _)| (a.clone(), b.clone()));
-                if let Some(edge) = hit {
-                    view.edge_menu = Some((edge, pos));
-                    opened_edge_menu = true;
+                if let Some(link) = hit {
+                    view.link_menu = Some((link, pos));
+                    opened_link_menu = true;
                 }
             }
         }
@@ -246,7 +248,7 @@ pub(crate) fn render_graph_canvas_ui(
     let add_buttons = if view.locked {
         Vec::new()
     } else {
-        compute_add_stage_buttons(view.zoom, rect, &edge_paths)
+        compute_add_stage_buttons(view.zoom, rect, &link_paths)
     };
     // A "+" covered by a node is hidden behind it, so it can't be hit either.
     let hovered_add = hover_pos
@@ -263,23 +265,66 @@ pub(crate) fn render_graph_canvas_ui(
     let hovered_arrow = if hovered_add.is_some() || view.locked {
         None
     } else {
-        hover_pos.and_then(|p| {
-            edge_paths.iter().position(|(_, _, path)| {
+        hover_pos.filter(|p| topmost_node_at(*p).is_none()).and_then(|p| {
+            link_paths.iter().position(|(_, _, path)| {
                 arrowhead_handle(path, view.zoom).is_some_and(|(c, r)| c.distance(p) <= r)
             })
         })
     };
-    let mut clicked_edge: Option<(NanoID, NanoID)> = None;
+    let mut clicked_link: Option<(NanoID, NanoID)> = None;
     if let Some(i) = hovered_arrow {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         if response.clicked() {
-            clicked_edge = Some((edge_paths[i].0.clone(), edge_paths[i].1.clone()));
+            clicked_link = Some((link_paths[i].0.clone(), link_paths[i].1.clone()));
         }
     }
     if view.reconnect_drag.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
-    let mut hover_button = hovered_add.is_some() || hovered_arrow.is_some();
+    // Tags standing in for hidden return links, under their source card. Clicking one selects the link.
+    let mut hovered_tag = false;
+    let tag_size = sizing::RETURN_TAG_FONT * view.zoom;
+    if tag_size >= 4.0 {
+        for (from, dests) in &hidden {
+            let (Some(pos), Some(first)) = (nodes_hashmap.get(from), dests.first()) else {
+                continue;
+            };
+            let name = if *first == scene.root {
+                "start".to_owned()
+            } else {
+                // Stage names often share a long prefix, so keep the end.
+                let name = scene
+                    .stages
+                    .iter()
+                    .find(|s| s.id == *first)
+                    .map_or("", |s| s.name.as_str());
+                let skip = name.chars().count().saturating_sub(14);
+                let dots = if skip > 0 { "…" } else { "" };
+                format!("{dots}{}", name.chars().skip(skip).collect::<String>())
+            };
+            let more = if dests.len() > 1 {
+                format!(" +{}", dests.len() - 1)
+            } else {
+                String::new()
+            };
+            let galley = painter.layout_no_wrap(
+                format!("⟲ {name}{more}"),
+                egui::FontId::proportional(tag_size),
+                link_color,
+            );
+            let at = view.world_to_screen(rect, *pos + Vec2::new(0.0, sizing::NODE_CARD_H + 4.0));
+            let tag_rect = Rect::from_min_size(at, galley.size());
+            painter.galley(at, galley, link_color);
+            if hover_pos.is_some_and(|p| tag_rect.contains(p) && topmost_node_at(p).is_none()) {
+                hovered_tag = true;
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                if response.clicked() {
+                    clicked_link = Some((from.clone(), first.clone()));
+                }
+            }
+        }
+    }
+    let mut hover_button = hovered_add.is_some() || hovered_arrow.is_some() || hovered_tag;
     // Pointer over a node's link-grab band: show it, so the drag-to-link zone is discoverable.
     let hovered_port: Option<NanoID> = if hover_button
         || view.locked
@@ -336,7 +381,7 @@ pub(crate) fn render_graph_canvas_ui(
             );
             Rect::from_min_max(tl, br)
         };
-        // Skip nodes that are way off-screen (with some margin for edges/selection)
+        // Skip nodes that are way off-screen (with some margin for links/selection)
         if !rect.intersects(node_rect.expand(constants::NODE_CULL_MARGIN * view.zoom)) {
             continue;
         }
@@ -361,7 +406,6 @@ pub(crate) fn render_graph_canvas_ui(
             view.unedited.contains(&stage.id),
             view.zoom,
         );
-
         // Check for button hovers/clicks
         if hovered {
             if let Some(p) = hover_pos {
@@ -388,6 +432,19 @@ pub(crate) fn render_graph_canvas_ui(
         }
     }
 
+    // Hand cursor on cards: open over one that can be dragged, closed while dragging it.
+    if dragging_card {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if hovered_node.is_some()
+        && !view.locked
+        && !view.panning_bg
+        && !hover_button
+        && pencil_at.is_none()
+        && view.reconnect_drag.is_none()
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+
     if let Some(id) = view.connect_drag.as_ref().or(hovered_port.as_ref()) {
         if let Some((_, r)) = node_rects.iter().find(|(nid, _)| nid == id) {
             painter.rect_stroke(
@@ -398,8 +455,8 @@ pub(crate) fn render_graph_canvas_ui(
             );
         }
     }
-    for (i, (from, to, path)) in edge_paths.iter().enumerate() {
-        let is_sel = view.selected_edge.as_ref() == Some(&(from.clone(), to.clone()));
+    for (i, (from, to, path)) in link_paths.iter().enumerate() {
+        let is_sel = view.selected_link.as_ref() == Some(&(from.clone(), to.clone()));
         if !is_sel && hovered_arrow != Some(i) {
             continue;
         }
@@ -412,7 +469,7 @@ pub(crate) fn render_graph_canvas_ui(
     if view.connect_trail.len() >= 2 {
         painter.add(egui::Shape::line(
             view.connect_trail.clone(),
-            Stroke::new(edge_stroke.width * 1.5, palette.accent),
+            Stroke::new(link_stroke.width * 1.5, palette.accent),
         ));
     }
     if let Some(tip) = pencil_at {
@@ -432,12 +489,12 @@ pub(crate) fn render_graph_canvas_ui(
             // egui reports the drag a few px after the press, so hit-test at the press point.
             let press = ui.input(|i| i.pointer.press_origin()).unwrap_or(p);
             let arrow_hit = if view.locked
-                || (topmost_node_at(press).is_none()
-                    && add_buttons.iter().any(|b| b.contains(press)))
+                || topmost_node_at(press).is_some()
+                || add_buttons.iter().any(|b| b.contains(press))
             {
                 None
             } else {
-                edge_paths.iter().position(|(_, _, path)| {
+                link_paths.iter().position(|(_, _, path)| {
                     arrowhead_handle(path, view.zoom).is_some_and(|(c, r)| c.distance(press) <= r)
                 })
             };
@@ -461,9 +518,9 @@ pub(crate) fn render_graph_canvas_ui(
                 })
             };
             if let Some(i) = arrow_hit {
-                let edge = (edge_paths[i].0.clone(), edge_paths[i].1.clone());
-                view.reconnect_drag = Some(edge.clone());
-                view.selected_edge = Some(edge);
+                let link = (link_paths[i].0.clone(), link_paths[i].1.clone());
+                view.reconnect_drag = Some(link.clone());
+                view.selected_link = Some(link);
                 view.selected = None;
                 view.pending_node = None;
                 view.panning_bg = false;
@@ -483,7 +540,7 @@ pub(crate) fn render_graph_canvas_ui(
                     view.drag_snapshot = Some(backup_graph_snapshot(scene));
                 }
                 view.selected = Some(id);
-                view.selected_edge = None;
+                view.selected_link = None;
                 view.panning_bg = false;
             } else {
                 view.panning_bg = true;
@@ -561,7 +618,7 @@ pub(crate) fn render_graph_canvas_ui(
     }
 
     if response.drag_stopped() {
-        // Complete connect-drag: create edge
+        // Complete connect-drag: create link
         if let Some(from) = view.connect_drag.take() {
             if let Some(p) = hover_pos.or(pointer_pos) {
                 if let Some(target) = topmost_node_at(p) {
@@ -592,7 +649,7 @@ pub(crate) fn render_graph_canvas_ui(
                         node.dest[i] = target.clone();
                     }
                     ensure_graph_node(scene, &target, 0);
-                    view.selected_edge = Some((from, target));
+                    view.selected_link = Some((from, target));
                     dirty = true;
                 }
             }
@@ -683,11 +740,11 @@ pub(crate) fn render_graph_canvas_ui(
         }
     }
 
-    if let Some(edge) = clicked_edge {
-        view.selected_edge = Some(edge);
+    if let Some(link) = clicked_link {
+        view.selected_link = Some(link);
         view.selected = None;
     } else if response.clicked() {
-        view.selected_edge = None;
+        view.selected_link = None;
     }
     if let Some(add) = add_action {
         action = add;
@@ -706,7 +763,8 @@ pub(crate) fn render_graph_canvas_ui(
                 for node in scene.graph.values_mut() {
                     node.dest.retain(|d| d != &id);
                 }
-                view.selected_edge = None;
+                view.selected_link = None;
+                scene.refresh_has_warnings();
                 dirty = true;
                 GraphAction::None
             }
@@ -731,7 +789,7 @@ pub(crate) fn render_graph_canvas_ui(
         }
     }
 
-    if let Some(((from, to), pos)) = view.edge_menu.clone() {
+    if let Some(((from, to), pos)) = view.link_menu.clone() {
         let exists = scene
             .graph
             .get(&from)
@@ -786,13 +844,14 @@ pub(crate) fn render_graph_canvas_ui(
             if let Some(node) = scene.graph.get_mut(&to) {
                 node.dest.push(from.clone());
             }
-            if view.selected_edge.as_ref() == Some(&(from.clone(), to.clone())) {
-                view.selected_edge = Some((to.clone(), from.clone()));
+            if view.selected_link.as_ref() == Some(&(from.clone(), to.clone())) {
+                view.selected_link = Some((to.clone(), from.clone()));
             }
             // The start stage lost its only entry: whatever now leads only out of `to` becomes the new start.
             if scene.root == from && !scene.graph.values().any(|n| n.dest.contains(&to)) {
                 scene.root = to.clone();
             }
+            scene.refresh_has_warnings();
             dirty = true;
         }
         if break_link {
@@ -800,14 +859,15 @@ pub(crate) fn render_graph_canvas_ui(
             if let Some(node) = scene.graph.get_mut(&from) {
                 node.dest.retain(|d| d != &to);
             }
-            if view.selected_edge.as_ref() == Some(&(from.clone(), to.clone())) {
-                view.selected_edge = None;
+            if view.selected_link.as_ref() == Some(&(from.clone(), to.clone())) {
+                view.selected_link = None;
             }
+            scene.refresh_has_warnings();
             dirty = true;
         }
         // The RMB that opened the menu is "elsewhere" on this frame.
-        if reverse || break_link || (popup.response.clicked_elsewhere() && !opened_edge_menu) {
-            view.edge_menu = None;
+        if reverse || break_link || (popup.response.clicked_elsewhere() && !opened_link_menu) {
+            view.link_menu = None;
         }
     }
 
@@ -848,4 +908,25 @@ fn menu_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
         })
         .fold(0.0, f32::max);
     text_w + 2.0 * ui.spacing().button_padding.x + 2.0
+}
+
+/// Fingerprint of everything link routing depends on: node positions and link destinations (in order).
+/// Built from order-independent sums, so the `HashMap` iteration order does not change it.
+fn route_signature(nodes: &HashMap<NanoID, Pos2>, scene: &Scene) -> (u64, u64) {
+    let mut positions = 0u64;
+    for (id, p) in nodes {
+        let mut h = DefaultHasher::new();
+        id.hash(&mut h);
+        p.x.to_bits().hash(&mut h);
+        p.y.to_bits().hash(&mut h);
+        positions = positions.wrapping_add(h.finish());
+    }
+    let mut links = 0u64;
+    for (id, node) in &scene.graph {
+        let mut h = DefaultHasher::new();
+        id.hash(&mut h);
+        node.dest.hash(&mut h);
+        links = links.wrapping_add(h.finish());
+    }
+    (positions, links)
 }
