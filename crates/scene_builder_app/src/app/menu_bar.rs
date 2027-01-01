@@ -36,8 +36,8 @@ impl SceneBuilderApp {
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Export SLSB…").clicked() {
-                    self.request_export(ExportKind::SLSB);
+                if ui.button("Export SLR…").clicked() {
+                    self.request_export(ExportKind::SLR);
                     ui.close();
                 }
                 if ui.button("Export SLAL…").clicked() {

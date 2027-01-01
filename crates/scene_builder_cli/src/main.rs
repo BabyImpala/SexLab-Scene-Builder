@@ -20,7 +20,7 @@ const UNIFIED_DIR: &str = "SLSB Conversions";
 #[command(
     name = "scene_builder_cli",
     about = "CLI for SexLab Scene Builder",
-    long_about = "Convert SLAL packs into ready-to-install SLSB packs.\n\n\
+    long_about = "Convert SLAL packs into ready-to-install SLR packs.\n\n\
                   Every command takes its input as the first argument; `convert` writes to -o/--out.\n\
                   INPUT can be a SLAL .json or a folder with one or more SLAL packs."
 )]
@@ -35,7 +35,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Convert SLAL pack(s) into SLSB pack(s) ready to install
+    /// Convert SLAL pack(s) into SLR pack(s) ready to install
     Convert {
         /// SLAL .json, or a folder containing SLAL packs (an .slsb.json project also works)
         input: PathBuf,
@@ -143,17 +143,18 @@ impl ImportArgs {
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
     /// SexLab P+ project (default)
-    Slsb,
+    #[value(alias = "slsb")]
+    Slr,
     /// Legacy SLAL (linear scenes only)
     Slal,
-    /// Both; written to {pack}/SLSB and {pack}/SLAL
+    /// Both; written to {pack}/SLR and {pack}/SLAL
     Both,
 }
 
 impl From<Format> for ExportKind {
     fn from(f: Format) -> Self {
         match f {
-            Format::Slsb => ExportKind::SLSB,
+            Format::Slr => ExportKind::SLR,
             Format::Slal => ExportKind::SLAL,
             Format::Both => ExportKind::Both,
         }
@@ -163,7 +164,7 @@ impl From<Format> for ExportKind {
 #[derive(Args)]
 struct OutputArgs {
     /// Pack type to write
-    #[arg(short, long, value_enum, default_value_t = Format::Slsb)]
+    #[arg(short, long, value_enum, default_value_t = Format::Slr)]
     format: Format,
     /// Put every pack in one shared "SLSB Conversions" folder instead of one folder each
     #[arg(short, long)]
@@ -175,7 +176,7 @@ struct OutputArgs {
     /// always searched. Events with no .hkx are reported as warnings.
     #[arg(long = "hkx-dir", value_name = "DIR")]
     hkx_dirs: Vec<PathBuf>,
-    /// Also write the project .json (SKSE/SexLab/Registry/Source) into SLSB packs
+    /// Also write the project .json (SKSE/SexLab/Registry/Source) into SLR packs
     #[arg(long)]
     project_json: bool,
 }
@@ -359,7 +360,7 @@ fn convert(
     let source = classify(&input, &import.packs)?;
     let kind: ExportKind = args.format.into();
     if args.project_json && args.format == Format::Slal {
-        warn!("--project-json only applies to SLSB packs; ignoring it");
+        warn!("--project-json only applies to SLR packs; ignoring it");
     }
 
     // A SLAL input's own folder is always searched, like in the app.

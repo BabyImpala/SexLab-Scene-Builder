@@ -192,7 +192,7 @@ pub fn slal_anim_id(scene: &Scene, stages: &[&Stage], use_names: bool) -> String
     derive_slal_anim_id(scene, stages, use_names)
 }
 
-/// Convert SLSB milliseconds to SLAL seconds.
+/// Convert SLR milliseconds to SLAL seconds.
 pub fn slal_timer_seconds(fixed_len_ms: f32) -> f32 {
     // `Stage.extra.fixed_len` is milliseconds; the GUI and SLAL JSON use seconds.
     if fixed_len_ms <= 0.0 {

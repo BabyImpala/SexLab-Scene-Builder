@@ -256,7 +256,7 @@ pub(crate) fn sound_row(ui: &mut egui::Ui, state: &mut StageEditorState) {
             ui,
             "Sound",
             "Classic SLAL sound category for this stage (not used by \
-             SLSB/.slr). First non-empty stage sets the animation \
+             SLR). First non-empty stage sets the animation \
              default; differing stages become per-stage overrides.",
         );
         // "Unset" and "None" sort first; "None" is stored as lowercase "none" for SLAL.

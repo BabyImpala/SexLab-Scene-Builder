@@ -11,7 +11,7 @@ use crate::behavior_gen::hkx::index::HkxIndex;
 /// Which format(s) to write when exporting a `Package`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportKind {
-    SLSB,
+    SLR,
     SLAL,
     Both,
 }
@@ -93,10 +93,10 @@ impl Package {
     ) -> (PathBuf, Vec<PathBuf>) {
         let pack_root = parent_folder.join(self.fnis_mod_name());
         let write_roots = match kind {
-            ExportKind::SLSB | ExportKind::SLAL => vec![pack_root.clone()],
+            ExportKind::SLR | ExportKind::SLAL => vec![pack_root.clone()],
             ExportKind::Both => {
-                // SLSB and SLAL FNIS list formats clash in the same tree
-                vec![pack_root.join("SLSB"), pack_root.join("SLAL")]
+                // SLR and SLAL FNIS list formats clash in the same tree
+                vec![pack_root.join("SLR"), pack_root.join("SLAL")]
             }
         };
         (pack_root, write_roots)
@@ -109,13 +109,13 @@ impl Package {
         opts: &ExportOptions,
     ) -> Result<ExportReport, String> {
         match kind {
-            ExportKind::SLSB => {
+            ExportKind::SLR => {
                 self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string())
             }
             ExportKind::SLAL => self.write_slal_pack(pack_root, opts),
             ExportKind::Both => {
                 let mut report =
-                    self.build(pack_root.join("SLSB"), opts).map_err(|e| e.to_string())?;
+                    self.build(pack_root.join("SLR"), opts).map_err(|e| e.to_string())?;
                 report.merge(self.write_slal_pack(&pack_root.join("SLAL"), opts)?);
                 Ok(report)
             }
@@ -135,7 +135,7 @@ impl Package {
             if opts.include_slsb_json {
                 self.write_slsb_json(staging)?;
             }
-            timed("Writing AnimLists", || self.write_fnis_files_slsb(staging))?;
+            timed("Writing AnimLists", || self.write_fnis_files_slr(staging))?;
             timed("Generating behaviors", || self.generate_behaviors(staging))?;
             timed("Copying animations", || {
                 bundle_hkx(staging, opts, &mut report)

@@ -424,7 +424,7 @@ fn apply_stage_extras(scene: &mut Scene, animation: &serde_json::Value) {
             if extra["number"].as_i64() != Some(number) {
                 continue;
             }
-            // SLAL timer is seconds; SLSB stores milliseconds.
+            // SLAL timer is seconds; SLR stores milliseconds.
             let timer_sec = extra["timer"].as_f64().unwrap_or_default();
             if timer_sec > 0.0 {
                 stage.extra.fixed_len = (timer_sec as f32 * MS_PER_SECOND).round();

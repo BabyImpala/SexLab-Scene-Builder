@@ -79,7 +79,7 @@ impl SceneBuilderApp {
         let write_roots = if self.prefs.export_scope == ExportScope::AllUnified {
             let root = self.unified_root(&path);
             match kind {
-                project::ExportKind::Both => vec![root.join("SLSB"), root.join("SLAL")],
+                project::ExportKind::Both => vec![root.join("SLR"), root.join("SLAL")],
                 _ => vec![root],
             }
         } else {

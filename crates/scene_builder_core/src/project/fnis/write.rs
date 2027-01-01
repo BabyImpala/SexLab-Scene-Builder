@@ -1,4 +1,4 @@
-//! Generates FNIS AnimList files for SLSB and legacy SLAL export. Reading is in [`super::parse`].
+//! Generates FNIS AnimList files for SLR and legacy SLAL export. Reading is in [`super::parse`].
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -110,8 +110,8 @@ pub fn flush_fnis_lists(
 }
 
 impl Package {
-    /// Write SLSB-format FNIS AnimList files.
-    pub(crate) fn write_fnis_files_slsb(&self, root_dir: &Path) -> Result<(), std::io::Error> {
+    /// Write SLR-format FNIS AnimList files.
+    pub(crate) fn write_fnis_files_slr(&self, root_dir: &Path) -> Result<(), std::io::Error> {
         let mut events: HashMap<&str, Vec<String>> = HashMap::new();
         let mut control: HashSet<&str> = HashSet::from(["__BLANK__", "__DEFAULT__"]);
         for (_, scene) in &self.scenes {
@@ -267,7 +267,7 @@ fn make_fnis_lines(
 ) -> Vec<String> {
     // Single-event stages are plain `b` lines; sequenced stages are `s`/`+` chains.
     if events.len() == 1 {
-        let opts = slsb_fnis_options(fixed_len, !anim_obj.is_empty(), extra);
+        let opts = slr_fnis_options(fixed_len, !anim_obj.is_empty(), extra);
         return vec![make_fnis_line(
             "b", &events[0], &files[0], hash, &opts, anim_obj,
         )];
@@ -278,13 +278,13 @@ fn make_fnis_lines(
         .enumerate()
         .map(|(i, event)| {
             let anim_type = if i == 0 { "s" } else { "+" };
-            let opts = slsb_fnis_options(fixed_len && i == last, !anim_obj.is_empty(), extra);
+            let opts = slr_fnis_options(fixed_len && i == last, !anim_obj.is_empty(), extra);
             make_fnis_line(anim_type, event, &files[i], hash, &opts, anim_obj)
         })
         .collect()
 }
 
-fn slsb_fnis_options(fixed_len: bool, has_anim_obj: bool, extra: &[String]) -> String {
+fn slr_fnis_options(fixed_len: bool, has_anim_obj: bool, extra: &[String]) -> String {
     let base = match (has_anim_obj, fixed_len) {
         (false, false) => "md",
         (false, true) => "md,a,Tn",

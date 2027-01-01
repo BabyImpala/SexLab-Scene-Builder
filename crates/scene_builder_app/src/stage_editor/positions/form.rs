@@ -60,7 +60,7 @@ pub(crate) fn render_position_form(
                                 Only the first event is called by SLP+; the rest follow it \
                                 automatically through Havok, so the stage plays them back to \
                                 back as one animation.\n\n\
-                                SLSB only: every file gets its own line in the FNIS list. SLAL \
+                                SLR only: every file gets its own line in the FNIS list. SLAL \
                                 export keeps just the first file, since SLAL has no per-stage \
                                 chaining.",
                             )

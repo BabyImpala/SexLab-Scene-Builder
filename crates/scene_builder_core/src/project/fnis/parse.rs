@@ -193,7 +193,7 @@ pub fn lookup_fnis_objects_in<'a>(
     if let Some((k, v)) = map.get_key_value(&key) {
         return Some((k.as_str(), v));
     }
-    // SLSB events are often `{4-char-hash}{classicEvent}`
+    // SLR events are often `{4-char-hash}{classicEvent}`
     if let Some((k, v)) = key.get(4..).and_then(|rest| map.get_key_value(rest)) {
         return Some((k.as_str(), v));
     }
@@ -210,7 +210,7 @@ pub fn anim_objs_to_csv(objs: &[String]) -> String {
         .join(",")
 }
 
-/// FNIS option tokens that SLSB and the SLAL importer already control, so authors never repeat them in their
+/// FNIS option tokens that SLR and the SLAL importer already control, so authors never repeat them in their
 /// `-option,option` block. Same exclusion set as the converter, compared case-insensitively.
 const CONTROLLED_OPTIONS: &[&str] = &["avbhumanoidfootikdisable", "tn", "o", "a", "md"];
 
