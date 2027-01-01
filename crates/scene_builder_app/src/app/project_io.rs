@@ -97,9 +97,20 @@ impl SceneBuilderApp {
         }
     }
 
-    // Shared folder for the unified export: {parent}/SLSB Conversions.
+    // Shared folder for the unified export: {parent}/{output folder name}.
     fn unified_root(&self, parent: &std::path::Path) -> PathBuf {
-        parent.join("SLSB Conversions")
+        let name = self.prefs.output_folder_name.trim();
+        let mut parts = std::path::Path::new(name).components();
+        // Anything but a single folder name falls back to the default.
+        let single = matches!(
+            (parts.next(), parts.next()),
+            (Some(std::path::Component::Normal(_)), None)
+        );
+        parent.join(if single {
+            name
+        } else {
+            constants::DEFAULT_OUTPUT_FOLDER
+        })
     }
 
     pub(crate) fn start_export(&mut self, parent: PathBuf, kind: project::ExportKind) {

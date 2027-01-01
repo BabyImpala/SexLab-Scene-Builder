@@ -11,6 +11,7 @@ pub(crate) struct PrefsDraft {
     pub show_console: bool,
     pub keep_behavior_xml: bool,
     pub export_scope: ExportScope,
+    pub output_folder_name: String,
     pub include_hkx: bool,
     pub include_slsb_json: bool,
     pub show_export_clip_tip: bool,
@@ -30,6 +31,7 @@ impl PrefsDraft {
             show_console: p.show_console,
             keep_behavior_xml: p.keep_behavior_xml,
             export_scope: p.export_scope,
+            output_folder_name: p.output_folder_name.clone(),
             include_hkx: p.include_hkx,
             include_slsb_json: p.include_slsb_json,
             show_export_clip_tip: !p.hide_export_clip_tip,
@@ -49,6 +51,7 @@ impl PrefsDraft {
         p.show_console = self.show_console;
         p.keep_behavior_xml = self.keep_behavior_xml;
         p.export_scope = self.export_scope;
+        p.output_folder_name = self.output_folder_name.clone();
         p.include_hkx = self.include_hkx;
         p.include_slsb_json = self.include_slsb_json;
         p.hide_export_clip_tip = !self.show_export_clip_tip;

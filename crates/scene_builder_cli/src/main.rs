@@ -13,8 +13,8 @@ use scene_builder_core::project::slal::discovery;
 use scene_builder_core::project::slal::import::SlalImportOptions;
 use scene_builder_core::project::{ExportKind, ExportOptions, ExportReport};
 
-/// Folder name the app uses for unified exports: `{out}/SLSB Conversions`.
-const UNIFIED_DIR: &str = "SLSB Conversions";
+/// The app's default folder name for unified exports: `{out}/SLSB Output`.
+const UNIFIED_DIR: &str = "SLSB Output";
 
 #[derive(Parser)]
 #[command(
@@ -166,7 +166,7 @@ struct OutputArgs {
     /// Pack type to write
     #[arg(short, long, value_enum, default_value_t = Format::Slr)]
     format: Format,
-    /// Put every pack in one shared "SLSB Conversions" folder instead of one folder each
+    /// Put every pack in one shared "SLSB Output" folder instead of one folder each
     #[arg(short, long)]
     unified: bool,
     /// Copy each event's animation .hkx into the pack

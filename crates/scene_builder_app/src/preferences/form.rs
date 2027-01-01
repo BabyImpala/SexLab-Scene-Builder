@@ -252,6 +252,17 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
             );
         },
     );
+    row(
+        ui,
+        "Unified output folder",
+        "Folder that All packs (unified) creates in the location you choose.",
+        |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut state.draft.output_folder_name)
+                    .hint_text(constants::DEFAULT_OUTPUT_FOLDER),
+            );
+        },
+    );
     switch(
         ui,
         "Include animation .hkx files",
