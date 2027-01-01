@@ -22,6 +22,7 @@ pub(crate) struct PrefsDraft {
     pub enforce_official_tags: bool,
     pub apply_slate_tags: bool,
     pub improve_action_tags: bool,
+    pub predictable_hashes: bool,
 }
 
 impl PrefsDraft {
@@ -42,6 +43,7 @@ impl PrefsDraft {
             enforce_official_tags: p.enforce_official_tags,
             apply_slate_tags: p.apply_slate_tags,
             improve_action_tags: p.improve_action_tags,
+            predictable_hashes: p.predictable_hashes,
         }
     }
 
@@ -62,6 +64,7 @@ impl PrefsDraft {
         p.enforce_official_tags = self.enforce_official_tags;
         p.apply_slate_tags = self.apply_slate_tags;
         p.improve_action_tags = self.improve_action_tags;
+        p.predictable_hashes = self.predictable_hashes;
     }
 }
 

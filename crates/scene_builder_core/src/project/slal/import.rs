@@ -29,6 +29,7 @@ pub struct SlalImportOptions {
     /// Insert tags from the SLATE logs in `extra_slate_dirs`.
     pub apply_slate: bool,
     pub improve_action_tags: bool,
+    pub predictable_ids: bool,
 }
 
 impl Default for SlalImportOptions {
@@ -38,6 +39,7 @@ impl Default for SlalImportOptions {
             enforce_official_tags: true,
             apply_slate: true,
             improve_action_tags: true,
+            predictable_ids: false,
         }
     }
 }
@@ -134,6 +136,10 @@ impl Package {
         repair_package_with(&mut prjct, &slate_entries, repair);
         log::info!("import timing: repair {:?}", t0.elapsed());
         prjct.canonicalize_tag_casing();
+        // Last, so the AnimDirName is resolved and the stage list is final.
+        if options.predictable_ids {
+            prjct.apply_predictable_ids();
+        }
 
         if let Some(p) = progress {
             p.set_fraction(1.0);

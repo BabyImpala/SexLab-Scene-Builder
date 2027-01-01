@@ -122,6 +122,8 @@ struct ImportArgs {
     /// Skip improving action tags (it can add tags the pack doesn't list)
     #[arg(long)]
     no_improve_action_tags: bool,
+    #[arg(long)]
+    predictable_hashes: bool,
 }
 
 impl ImportArgs {
@@ -136,6 +138,7 @@ impl ImportArgs {
             enforce_official_tags: !self.no_enforce_official_tags,
             apply_slate: !self.slate_dirs.is_empty(),
             improve_action_tags: !self.no_improve_action_tags,
+            predictable_ids: self.predictable_hashes,
         })
     }
 }

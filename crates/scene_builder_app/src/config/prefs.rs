@@ -45,6 +45,7 @@ pub struct Prefs {
     pub apply_slate_tags: bool,
     #[serde(alias = "expand_slate_tags")]
     pub improve_action_tags: bool,
+    pub predictable_hashes: bool,
     /// Human `skeleton.hkx` used by the HKX animation preview (None = auto-detect / ask).
     pub skeleton_hkx: Option<String>,
     /// Whether the HKX preview panel of the stage editor is expanded (collapsed by default).
@@ -78,6 +79,7 @@ impl Default for Prefs {
             enforce_official_tags: true,
             apply_slate_tags: true,
             improve_action_tags: true,
+            predictable_hashes: false,
             skeleton_hkx: None,
             hkx_preview_open: false,
         }

@@ -26,6 +26,7 @@ fn import_json_plain(json: PathBuf) -> Package {
         enforce_official_tags: false,
         apply_slate: false,
         improve_action_tags: false,
+        predictable_ids: false,
     };
     Package::import_slal_pack_with(json, None, &options).unwrap()
 }

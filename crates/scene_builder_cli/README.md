@@ -42,6 +42,7 @@ scene_builder_cli convert <INPUT> -o <DIR> [OPTIONS]
 | `--slate-dir <DIR>` | Insert tags from the SLATE logs in this folder (repeatable). No action-logs are read without it |
 | `--no-enforce-official-tags` | Skip enforcing official tags (it can change tags the pack author chose) |
 | `--no-improve-action-tags` | Skip improving action tags (it can add tags the pack doesn't list) |
+| `--predictable-hashes` | Derive the pack/scene/stage hashes from the pack's content instead of picking random ones |
 
 The SLAL import options (`-p`, `--slate-dir`, `--no-*`) are ignored for `.slsb.json` input.
 The tag options are independent of each other.

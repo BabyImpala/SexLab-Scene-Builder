@@ -30,6 +30,42 @@ impl NanoID {
         Self::new(Self::NANOID_LENGTH)
     }
 
+    /// A pack hash that is always the same for the same `parts`.
+    pub(crate) fn derived_prefix(parts: &[&str]) -> Self {
+        Self::derived(parts, Self::PREFIX_HASH_LEN)
+    }
+
+    /// A scene or stage id that is always the same for the same `parts`.
+    pub(crate) fn derived_nanoid(parts: &[&str]) -> Self {
+        Self::derived(parts, Self::NANOID_LENGTH)
+    }
+
+    /// FNV-1a with a final mix, written out here because the result must never change between
+    /// Rust or dependency versions (std's `DefaultHasher` may).
+    fn derived(parts: &[&str], len: usize) -> Self {
+        Self::assert_valid_len(len);
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for part in parts {
+            // The 0 byte ends a part, so ["ab", "c"] and ["a", "bc"] differ.
+            for byte in part.bytes().chain([0]) {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        hash = (hash ^ (hash >> 33)).wrapping_mul(0xff51_afd7_ed55_8ccd);
+        hash = (hash ^ (hash >> 33)).wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+        hash ^= hash >> 33;
+
+        let base = Self::NANOID_ALPHABET.len() as u64;
+        let id = (0..len)
+            .map(|_| {
+                let c = Self::NANOID_ALPHABET[(hash % base) as usize];
+                hash /= base;
+                c
+            })
+            .collect();
+        NanoID(id)
+    }
+
     fn new(len: usize) -> Self {
         Self::assert_valid_len(len);
         NanoID(nanoid::nanoid!(len, &Self::NANOID_ALPHABET))

@@ -104,6 +104,19 @@ Then build both Linux and Windows files:
 ./build-release.sh --windows
 ```
 
+## Note: SLR export's hashes
+
+SexLab P+ remembers each player's in-game edits to a pack (such as annotations and offsets) using the pack,
+scene and stage hashes. Converting a pack again can change these hashes, so the hashes must be kept stable.
+
+**For pack authors:** Import the pack once and save the SLSB project. Afterwards, open the saved `.slsb.json`,
+make changes there and re-export. The existing hashes are kept, so no option is needed.
+
+**Converting from SLAL:** Enable predictable hashes for every conversion: pass `--predictable-hashes` to the CLI,
+or turn on "Predictable hashes" in the app's import preferences. The ids are then derived as follows: Pack hash
+(from AnimDir name), Scene hash (from pack hash + scene name), and Stage hash (from Scene hash + stage ID).
+Names and IDs are compared without case or surrounding whitespace. Changing the input produces a new id.
+
 ## Project layout
 
 | Crate | Role |

@@ -219,6 +219,7 @@ impl SceneBuilderApp {
             enforce_official_tags: self.prefs.enforce_official_tags,
             apply_slate: self.prefs.apply_slate_tags,
             improve_action_tags: self.prefs.improve_action_tags,
+            predictable_ids: self.prefs.predictable_hashes,
         }
     }
 

@@ -160,6 +160,12 @@ fn general(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
 fn import(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAction) {
     switch(
         ui,
+        "Predictable hashes",
+        "Used by SLR export. Writes the pack/scene/stage hashes based on generally stable features of the imported pack.",
+        &mut state.draft.predictable_hashes,
+    );
+    switch(
+        ui,
         "Enforce official tags",
         "Renames and corrects tags to the official standards with built-in heuristics. May change tags the pack author chose. Doesn't rely on SLATE logs.",
         &mut state.draft.enforce_official_tags,
