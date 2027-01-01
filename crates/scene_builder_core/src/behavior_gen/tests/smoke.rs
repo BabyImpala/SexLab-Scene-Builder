@@ -191,7 +191,7 @@ fn generated_graph_has_expected_clips_and_state_machines() {
         })
         .collect();
     for l in &lines {
-        let want = format!(r"Animations\TestPack\{}", l.file);
+        let want = format!(r"animations\TestPack\{}", l.file);
         assert!(
             clip_paths.iter().any(|p| p == &want),
             "no hkbClipGenerator for {want}; have {clip_paths:?}"

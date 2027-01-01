@@ -29,7 +29,8 @@ pub(super) fn is_fnis_animlist_layout(list_path: &Path) -> bool {
 /// Derive Behavior.hkx output path from an FNIS AnimList path.
 pub fn behavior_path_for_list(list_path: &Path) -> Option<PathBuf> {
     let file_name = list_path.file_name()?.to_str()?;
-    if !file_name.starts_with("FNIS_") || !file_name.ends_with("_List.txt") {
+    let lc_name = file_name.to_ascii_lowercase();
+    if !lc_name.starts_with("fnis_") || !lc_name.ends_with("_list.txt") {
         return None;
     }
     // Skip canine alias lists (dog/wolf carry the graphs).
@@ -40,7 +41,8 @@ pub fn behavior_path_for_list(list_path: &Path) -> Option<PathBuf> {
         return None;
     }
 
-    let stem = file_name.trim_end_matches("_List.txt");
+    // ASCII suffix, so slicing by its byte length stays on a char boundary.
+    let stem = &file_name[..file_name.len() - "_list.txt".len()];
     let behavior_name = format!("{stem}_Behavior.hkx");
 
     // .../animations/<pack>/FNIS_*_List.txt → .../behaviors[/ wolf]/FNIS_*_Behavior.hkx

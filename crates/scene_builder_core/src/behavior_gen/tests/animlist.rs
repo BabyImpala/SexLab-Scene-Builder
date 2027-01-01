@@ -67,7 +67,7 @@ fn sequence_xml_groups_stages_and_routes_events() {
     // Sequence containers named after the first stage event.
     assert!(xml.contains("Pack_Anim_A1_S1_SARoot"), "{xml}");
     assert!(xml.contains("Pack_Anim_A1_S1_StM"), "{xml}");
-    assert!(xml.contains("Animations\\Pack\\Pack_Anim_A2_S2.hkx"));
+    assert!(xml.contains("animations\\Pack\\Pack_Anim_A2_S2.hkx"));
 
     // No Idles wrapper: SARoot states sit directly in FNIS_RootBehavior.
     assert!(xml.contains("FNIS_RootBehavior"));

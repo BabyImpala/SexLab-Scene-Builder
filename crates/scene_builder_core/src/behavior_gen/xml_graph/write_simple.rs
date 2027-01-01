@@ -36,7 +36,7 @@ pub fn build_behavior_xml(pack_name: &str, lines: &[AnimLine], fixed_events: &[&
             "MODE_LOOPING"
         };
         let clip_name = xml_escape(&format!("{}_{}", pack_name, line.file_stem()));
-        let anim_path = xml_escape(&format!(r"Animations\{}\{}", pack_name, line.file));
+        let anim_path = xml_escape(&format!(r"animations\{}\{}", pack_name, line.file));
 
         if line.has_anim_objects() {
             // enter ID reserved before new payloads (enter_id < first new payload).

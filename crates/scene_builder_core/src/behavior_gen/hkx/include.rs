@@ -92,8 +92,9 @@ fn collect_animlists(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
         if path.is_dir() {
             collect_animlists(&path, out)?;
         } else if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-            if name.starts_with("FNIS_")
-                && name.ends_with("_List.txt")
+            let lc_name = name.to_ascii_lowercase();
+            if lc_name.starts_with("fnis_")
+                && lc_name.ends_with("_list.txt")
                 && is_fnis_animlist_layout(&path)
             {
                 out.push(path);

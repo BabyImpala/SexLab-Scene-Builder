@@ -124,7 +124,8 @@ pub(in crate::behavior_gen) fn visit_lists(dir: &Path, f: &mut dyn FnMut(&Path))
         if path.is_dir() {
             visit_lists(&path, f)?;
         } else if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-            if name.starts_with("FNIS_") && name.ends_with("_List.txt") {
+            let lc_name = name.to_ascii_lowercase();
+            if lc_name.starts_with("fnis_") && lc_name.ends_with("_list.txt") {
                 f(&path);
             }
         }

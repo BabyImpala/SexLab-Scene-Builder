@@ -35,6 +35,15 @@ fn dir_name_eq_ci(path: &Path, expected: &str) -> bool {
         .is_some_and(|n| n.eq_ignore_ascii_case(expected))
 }
 
+/// Resolves `SKSE/SexLab/Registry/Source` under `dir`, matching each segment case-insensitively.
+fn find_registry_source_ci(dir: &Path) -> Option<PathBuf> {
+    let mut cur = dir.to_path_buf();
+    for segment in SLR_REGISTRY_DIR.split('/').chain(std::iter::once("Source")) {
+        cur = find_child_ci(&cur, segment)?;
+    }
+    Some(cur)
+}
+
 /// True when `dir` contains a `meshes/actors` hierarchy (case-insensitive).
 fn has_meshes_actors(dir: &Path) -> bool {
     find_child_ci(dir, "meshes")
@@ -123,8 +132,7 @@ pub fn find_slal_json(dir: &Path) -> Result<PathBuf, String> {
         return Ok(p);
     }
 
-    let registry = dir.join(SLR_REGISTRY_DIR).join("Source");
-    if registry.is_dir() {
+    if let Some(registry) = find_registry_source_ci(dir) {
         if let Ok(entries) = fs::read_dir(&registry) {
             let mut found = Vec::new();
             for entry in entries.flatten() {
