@@ -1,13 +1,13 @@
 //! Ids derived from pack content, so that converting a SLAL pack again gives the same ids.
 
 #[cfg(test)]
-#[path = "../../../tests/unit/project/package/predictable_ids.rs"]
+#[path = "../../../tests/unit/project/slr/predictable_ids.rs"]
 mod tests;
 
 use std::collections::{HashMap, HashSet};
 
-use super::Package;
 use crate::definitions::{NanoID, Node};
+use crate::project::package::Package;
 
 impl Package {
     /// Replaces the random pack, scene and stage ids with predictable ones. Each is built from:

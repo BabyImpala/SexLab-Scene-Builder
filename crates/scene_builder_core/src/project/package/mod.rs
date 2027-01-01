@@ -1,6 +1,5 @@
 //! The `Package` model: a project made of scenes (see [`scene`]), each made of stages and positions.
 
-mod predictable_ids;
 pub mod scene;
 
 use std::path::PathBuf;
