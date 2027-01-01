@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use super::super::constants::SLSB_SOURCE_DIR;
 use super::super::package::Package;
@@ -128,19 +129,23 @@ impl Package {
     ) -> Result<ExportReport, std::io::Error> {
         log::info!("Compiling project {}", self.pack_name);
         let mut report = ExportReport::default();
+        let started = Instant::now();
         self.write_pack_merged(&root_dir, |staging| {
-            self.write_binary_file(staging)?;
+            timed("Writing .slr", || self.write_binary_file(staging))?;
             if opts.include_slsb_json {
                 self.write_slsb_json(staging)?;
             }
-            self.write_fnis_files_slsb(staging)?;
-            self.generate_behaviors(staging)?;
-            bundle_hkx(staging, opts, &mut report)?;
+            timed("Writing AnimLists", || self.write_fnis_files_slsb(staging))?;
+            timed("Generating behaviors", || self.generate_behaviors(staging))?;
+            timed("Copying animations", || {
+                bundle_hkx(staging, opts, &mut report)
+            })?;
             Ok(())
         })?;
         log::info!(
-            "Successfully compiled {}",
-            root_dir.to_str().unwrap_or_default()
+            "Successfully compiled {} in {:.1?}",
+            root_dir.to_str().unwrap_or_default(),
+            started.elapsed()
         );
         Ok(report)
     }
@@ -183,7 +188,9 @@ impl Package {
         fs::create_dir_all(&staging)?;
         match write(&staging) {
             Ok(()) => {
-                let result = merge_dir_contents(&staging, root_dir);
+                let result = timed("Merging files into place", || {
+                    merge_dir_contents(&staging, root_dir)
+                });
                 let _ = fs::remove_dir_all(&staging);
                 result
             }
@@ -212,6 +219,13 @@ pub fn merge_dir_contents(src: &Path, dst: &Path) -> Result<(), std::io::Error> 
         }
     }
     Ok(())
+}
+
+fn timed<T>(step: &str, run: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = run();
+    log::info!("{step} took {:.1?}", started.elapsed());
+    result
 }
 
 /// Check if a directory is non-empty.
