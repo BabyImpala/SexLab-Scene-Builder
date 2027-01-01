@@ -143,7 +143,6 @@ impl ImportArgs {
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
     /// SexLab P+ project (default)
-    #[value(alias = "slsb")]
     Slr,
     /// Legacy SLAL (linear scenes only)
     Slal,
@@ -171,7 +170,7 @@ struct OutputArgs {
     unified: bool,
     /// Copy each event's animation .hkx into the pack
     #[arg(long)]
-    include_hkx: bool,
+    include_assets: bool,
     /// Extra folder to search for .hkx files (repeatable). A SLAL input's own folder is
     /// always searched. Events with no .hkx are reported as warnings.
     #[arg(long = "hkx-dir", value_name = "DIR")]
@@ -359,15 +358,16 @@ fn convert(
 ) -> Result<(), String> {
     let source = classify(&input, &import.packs)?;
     let kind: ExportKind = args.format.into();
+
     // A SLAL input's own folder is always searched, like in the app.
     let mut roots = args.hkx_dirs.clone();
     if let Source::Slal { hkx_roots, .. } = &source {
         roots.extend(hkx_roots.iter().cloned());
     }
-    if args.include_hkx && roots.is_empty() {
-        return Err("--include-hkx needs a folder with .hkx files: add --hkx-dir <DIR>".into());
+    if args.include_assets && roots.is_empty() {
+        return Err("--include-assets needs a folder with .hkx files: add --hkx-dir <DIR>".into());
     }
-    let wants_index = args.include_hkx || !args.hkx_dirs.is_empty();
+    let wants_index = args.include_assets || !args.hkx_dirs.is_empty();
     let index = if wants_index {
         Some(index_hkx_roots(&roots)?)
     } else {
@@ -375,7 +375,7 @@ fn convert(
     };
 
     let opts = ExportOptions {
-        include_hkx: if args.include_hkx {
+        include_hkx: if args.include_assets {
             index.clone()
         } else {
             None
@@ -402,7 +402,7 @@ fn convert(
         Ok(())
     });
 
-    if args.include_hkx {
+    if args.include_assets {
         println!("Included {} animation .hkx file(s)", report.hkx_copied);
         if !report.hkx_missing.is_empty() {
             println!("No .hkx found for {} event(s)", report.hkx_missing.len());

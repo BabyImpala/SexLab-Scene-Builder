@@ -265,7 +265,7 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
     );
     switch(
         ui,
-        "Include animation .hkx files",
+        "Include assets",
         "Makes a standalone pack by copying each event’s animation next to its AnimList. Files come from the HKX folders you imported or browsed to; missing ones are skipped and reported.",
         &mut state.draft.include_hkx,
     );
