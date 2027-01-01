@@ -61,28 +61,6 @@ pub(crate) fn bundle_hkx(
     Ok(())
 }
 
-/// Allow semver dots in `.slr` version segments.
-pub fn sanitize_slr_version(raw: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>()
-        .trim_matches(|c| c == '_' || c == '.')
-        .to_string();
-    cleaned
-        .split('_')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("_")
-}
-
 impl Package {
     /// Resolve write roots under `{parent_folder}/{PackName}/`.
     pub fn resolve_export_paths(

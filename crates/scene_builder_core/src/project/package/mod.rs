@@ -113,17 +113,6 @@ impl Package {
         }
     }
 
-    /// `.slr` stem: `PackName` or `PackName_Version`.
-    pub fn slr_file_stem(&self) -> String {
-        let base = self.fnis_mod_name();
-        let ver = super::io::export::sanitize_slr_version(&self.pack_version);
-        if ver.is_empty() {
-            base
-        } else {
-            format!("{base}_{ver}")
-        }
-    }
-
     /// Returns names of scenes that have branching (non-linear) stage graphs.
     pub fn branching_scene_names(&self) -> Vec<String> {
         self.scenes

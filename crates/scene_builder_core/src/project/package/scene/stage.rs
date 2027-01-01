@@ -4,7 +4,6 @@ use super::Scene;
 use super::position::Position;
 use crate::definitions::NanoID;
 use crate::definitions::tags::{contains_tag, reject_if_reserved, tags_equal};
-use crate::encode_binary::EncodeBinary;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct Stage {
@@ -100,50 +99,6 @@ impl Stage {
 
     pub fn remove_tag(&mut self, tag: &str) {
         self.tags.retain(|t| !tags_equal(t, tag));
-    }
-}
-
-impl Stage {
-    /// Normalized tags written to `.slr`: scene tags, then stage tags.
-    pub(crate) fn merged_binary_tags(&self, scene_tags: &[String]) -> Vec<String> {
-        let mut out = Vec::with_capacity(scene_tags.len() + self.tags.len());
-        for tag in scene_tags.iter().chain(self.tags.iter()) {
-            let norm: String = tag
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect::<String>()
-                .to_lowercase();
-            if !norm.is_empty() && !out.contains(&norm) {
-                out.push(norm);
-            }
-        }
-        out
-    }
-
-    pub(crate) fn byte_size_with_scene_tags(&self, scene_tags: &[String]) -> usize {
-        self.id.get_byte_size()
-            + self.positions.get_byte_size()
-            + self.extra.fixed_len.get_byte_size()
-            + self.extra.nav_text.get_byte_size()
-            + self.merged_binary_tags(scene_tags).get_byte_size()
-    }
-
-    pub(crate) fn write_byte_with_scene_tags(&self, scene_tags: &[String], buf: &mut Vec<u8>) {
-        self.id.write_byte(buf);
-        self.positions.write_byte(buf);
-        self.extra.fixed_len.write_byte(buf);
-        self.extra.nav_text.write_byte(buf);
-        self.merged_binary_tags(scene_tags).write_byte(buf);
-    }
-}
-
-impl EncodeBinary for Stage {
-    fn get_byte_size(&self) -> usize {
-        self.byte_size_with_scene_tags(&[])
-    }
-
-    fn write_byte(&self, buf: &mut Vec<u8>) {
-        self.write_byte_with_scene_tags(&[], buf);
     }
 }
 

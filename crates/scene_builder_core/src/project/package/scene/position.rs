@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use super::position_info::PositionInfo;
 use crate::definitions::{Offset, Sex, Stripping};
 use crate::project::io::slsb::deserialize_vec_or_string;
-use crate::encode_binary::EncodeBinary;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct SlalOpts {
@@ -101,27 +100,6 @@ impl Position {
             vampire: self.extra.vampire,
             dead: self.extra.dead,
         }
-    }
-}
-
-impl EncodeBinary for Position {
-    fn get_byte_size(&self) -> usize {
-        assert!(!self.event.is_empty(), "Event list should not be empty");
-        self.event.first().map_or(0, |e| e.get_byte_size())
-            + self.climax.get_byte_size()
-            + self.offset.get_byte_size()
-            + self.strip_data.get_byte_size()
-            + self.tags.get_byte_size()
-    }
-
-    fn write_byte(&self, buf: &mut Vec<u8>) {
-        // Only save initial event, all others are called by Havok
-        assert!(!self.event.is_empty(), "Event list should not be empty");
-        self.event.first().unwrap().write_byte(buf);
-        self.climax.write_byte(buf);
-        self.offset.write_byte(buf);
-        self.strip_data.write_byte(buf);
-        self.tags.write_byte(buf);
     }
 }
 

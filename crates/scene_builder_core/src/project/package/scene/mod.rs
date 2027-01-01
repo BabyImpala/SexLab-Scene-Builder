@@ -10,7 +10,6 @@ use stage::Stage;
 
 use crate::definitions::tags::{contains_tag, normalize_tag, reject_if_reserved, tags_equal};
 use crate::definitions::{FurnitureData, NanoID, Node};
-use crate::encode_binary::EncodeBinary;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphIssue {
@@ -127,37 +126,5 @@ impl Default for Scene {
             positions: Default::default(),
             has_warnings: false,
         }
-    }
-}
-
-impl EncodeBinary for Scene {
-    fn get_byte_size(&self) -> usize {
-        let stages_size: usize = std::mem::size_of::<u64>()
-            + self
-                .stages
-                .iter()
-                .map(|s| s.byte_size_with_scene_tags(&self.tags))
-                .sum::<usize>();
-        self.id.get_byte_size()
-            + self.name.get_byte_size()
-            + self.positions.get_byte_size()
-            + stages_size
-            + self.furniture.get_byte_size()
-            + self.private.get_byte_size()
-            + self.graph.get_byte_size()
-    }
-
-    fn write_byte(&self, buf: &mut Vec<u8>) {
-        self.id.write_byte(buf);
-        self.name.write_byte(buf);
-        self.positions.write_byte(buf);
-        // The .slr v4 format stores tags per stage, so scene tags are merged into each stage.
-        (self.stages.len() as u64).write_byte(buf);
-        for stage in &self.stages {
-            stage.write_byte_with_scene_tags(&self.tags, buf);
-        }
-        self.graph.write_byte(buf);
-        self.furniture.write_byte(buf);
-        self.private.write_byte(buf);
     }
 }

@@ -37,7 +37,7 @@ fn slr_uses_pack_name_and_optional_version() {
 #[test]
 fn slr_binary_merges_scene_tags_into_stages_and_writes_filtered_scene_count() {
     use scene_builder_core::definitions::Node;
-    use scene_builder_core::encode_binary::EncodeBinary;
+    use scene_builder_core::project::slr::encode_binary::EncodeBinary;
 
     let mut pack = Package::new();
     pack.pack_name = "Anubs Invis".into();
