@@ -80,7 +80,7 @@ pub(crate) fn slal_position_form(ui: &mut egui::Ui, pos: &mut Position, tab: usi
         }
         let on = pos.has_strap_on();
         if chip::circle_chip(ui, on, "Strap-on", true).on_hover_text("Equips a strap-on on this actor.\nWhat it's for: positions that use a strap-on.\nHow it's stored: the SLAL strap-on flag and the penis requirement. OStim equips a strap-on when that requirement is present and the actor has no schlong. An MCM option can unequip it when it isn't needed.\nDefault: off. A position that requires penis on a non-male actor shows as on.").clicked() {
-            pos.slal_opts.strap_on = !pos.slal_opts.strap_on;
+            pos.set_strap_on(!on);
         }
         if chip::circle_chip(ui, pos.slal_opts.silent, "Silent", true)
             .on_hover_text("SLAL only.")

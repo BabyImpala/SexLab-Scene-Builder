@@ -47,12 +47,19 @@ impl SceneBuilderApp {
         let muted = colors::text_muted(ui.visuals().dark_mode);
 
         if self.slal_candidates.len() > 1 {
-            self.slal_candidate_dropdown(ui, full);
+            let names = self.slal_candidates.iter().map(|(_, name)| name.clone()).collect();
+            let current = self.slal_candidate_idx;
+            if let Some(idx) = self.candidate_dropdown(ui, full, names, current) {
+                self.switch_slal_candidate(idx);
+            }
         }
+
+        // SLAL imports use the AnimDir Name as the FNIS folder; normal projects hide it.
+        let show_anim_dir = !self.slal_candidates.is_empty();
 
         let mut changed = false;
         let mut fields = vec![(&mut self.package.pack_name, "Package Name")];
-        if !self.slal_candidates.is_empty() {
+        if show_anim_dir {
             fields.push((&mut self.package.anim_dir_name, "AnimDir Name"));
         }
         fields.push((&mut self.package.pack_author, "Author Name"));
@@ -185,13 +192,15 @@ impl SceneBuilderApp {
 
     /// Dropdown to switch between SLAL packs found in the same folder import. Disabled while
     /// there are unsaved changes (save first), same pattern as the stage editor's stage switcher.
-    fn slal_candidate_dropdown(&mut self, ui: &mut egui::Ui, width: f32) {
+    pub(crate) fn candidate_dropdown(
+        &self,
+        ui: &mut egui::Ui,
+        width: f32,
+        names: Vec<String>,
+        current: usize,
+    ) -> Option<usize> {
         const DIRTY_TIP: &str = "Save your changes before switching packs";
-        let shown = self
-            .slal_candidates
-            .get(self.slal_candidate_idx)
-            .map(|(_, name)| name.clone())
-            .unwrap_or_default();
+        let shown = names.get(current).cloned().unwrap_or_default();
         let dirty = self.dirty;
         let dark = ui.visuals().dark_mode;
         let mut picked = None;
@@ -219,10 +228,8 @@ impl SceneBuilderApp {
                     .selected_text(shown_text)
                     .width(width)
                     .show_ui(ui, |ui| {
-                        for (i, (_, name)) in self.slal_candidates.iter().enumerate() {
-                            if ui.selectable_label(self.slal_candidate_idx == i, name).clicked()
-                                && self.slal_candidate_idx != i
-                            {
+                        for (i, name) in names.iter().enumerate() {
+                            if ui.selectable_label(current == i, name).clicked() && current != i {
                                 picked = Some(i);
                             }
                         }
@@ -232,10 +239,8 @@ impl SceneBuilderApp {
                 }
             });
         });
-        if let Some(idx) = picked {
-            self.switch_slal_candidate(idx);
-        }
         ui.add_space(ui.spacing().item_spacing.y);
+        picked
     }
 }
 

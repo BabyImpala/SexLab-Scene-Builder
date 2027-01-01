@@ -21,7 +21,7 @@ pub fn actor_has_schlong(stages: &[Stage], pos_num: usize) -> bool {
 pub fn actor_has_strap_on(stages: &[Stage], pos_num: usize) -> bool {
     stages
         .iter()
-        .any(|s| s.positions.get(pos_num).is_some_and(|p| p.slal_opts.strap_on))
+        .any(|s| s.positions.get(pos_num).is_some_and(|p| p.has_strap_on()))
 }
 
 /// `ActorUtils.process_pos_flag_futa_1`. `event_name` is lowercased internally.

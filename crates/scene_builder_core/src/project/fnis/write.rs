@@ -330,7 +330,7 @@ fn make_fnis_lines_slal_actor(stages: &[SlalStageRow]) -> Vec<String> {
 
 /// One FNIS AnimList line: `<type><options> <hash><event> <file>.hkx<animobjs>`.
 /// An empty `hash` omits the prefix (SLAL sequence lines are un-hashed).
-fn make_fnis_line(
+pub(crate) fn make_fnis_line(
     anim_type: &str,
     event: &str,
     file: &str,

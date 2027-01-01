@@ -79,7 +79,12 @@ fn footer(ui: &mut egui::Ui, dirty: bool, action: &mut PrefsAction) {
 }
 
 /// A setting: title and explanation on the left, its control on the right.
-fn row(ui: &mut egui::Ui, title: &str, description: &str, add_control: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn row(
+    ui: &mut egui::Ui,
+    title: &str,
+    description: &str,
+    add_control: impl FnOnce(&mut egui::Ui),
+) {
     let muted = colors::palette(ui.visuals().dark_mode).text_muted;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
         add_control(ui);
@@ -181,13 +186,14 @@ fn import(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAct
             "SLATE log folders",
             "Folders to read SLATE action logs from when importing an SLAL pack.",
             &mut state.draft.slate_log_dirs,
+            PrefsAction::PickSlateDir,
             action,
         );
     });
 }
 
 /// A path; shown in the warning colour when it no longer exists.
-fn path_label(ui: &mut egui::Ui, path: &str, exists: bool) {
+pub(crate) fn path_label(ui: &mut egui::Ui, path: &str, exists: bool) {
     let mut text = RichText::new(path).small();
     if !exists {
         text = text.color(colors::STATUS_YELLOW);
@@ -206,13 +212,14 @@ fn folder_list(
     title: &str,
     tip: &str,
     dirs: &mut Vec<String>,
+    pick: PrefsAction,
     action: &mut PrefsAction,
 ) {
     ui.horizontal(|ui| {
         ui.label(title).on_hover_text(tip);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.small_button("Add folder…").clicked() {
-                *action = PrefsAction::PickSlateDir;
+                *action = pick;
             }
         });
     });

@@ -133,9 +133,7 @@ impl Package {
         opts: &ExportOptions,
     ) -> Result<ExportReport, String> {
         match kind {
-            ExportKind::SLR => {
-                self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string())
-            }
+            ExportKind::SLR => self.build(pack_root.to_path_buf(), opts).map_err(|e| e.to_string()),
             ExportKind::SLAL => self.write_slal_pack(pack_root, opts),
             ExportKind::Both => {
                 let mut report =

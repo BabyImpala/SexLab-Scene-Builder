@@ -25,12 +25,14 @@ pub(crate) fn draw_graph_node(
 ) -> Vec<(Rect, NodeHeaderButton)> {
     let z = zoom;
     let has_climax = stage.positions.iter().any(|p| p.climax);
-    let fixed_len = stage.extra.fixed_len;
     let missing_nav = is_branch_target && stage.extra.nav_text.trim().is_empty();
 
     // Copied / inserted stages keep a distinct fill until the user edits them.
+    let is_transition = stage.extra.fixed_len > 0.0;
     let fill = if unedited {
         colors::GRAPH_NODE_BG_UNEDITED
+    } else if is_transition {
+        colors::GRAPH_NODE_BG_TRANSITION
     } else {
         colors::GRAPH_NODE_BG
     };
@@ -109,11 +111,11 @@ pub(crate) fn draw_graph_node(
             "Orgasm Stage",
         ));
     }
-    if fixed_len > 0.0 {
+    if is_transition {
         status.push((
             NodeStatusIcon::Fixed,
             colors::EXTRA_CYAN_BLUE,
-            "Fixed Length Stage",
+            "Transition Stage",
         ));
     }
     let icon_draw = (sizing::NODE_ICON_HIT * z).max(4.0);

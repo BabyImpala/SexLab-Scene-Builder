@@ -130,6 +130,14 @@ impl Position {
     pub fn has_custom_tag(&self, tag: &str) -> bool {
         self.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
     }
+    pub fn has_strap_on(&self) -> bool {
+        self.slal_opts.strap_on
+    }
+
+    pub fn set_strap_on(&mut self, on: bool) {
+        self.slal_opts.strap_on = on;
+    }
+
     /// Add a custom tag; reserved position-tag names are rejected (no-op).
     pub fn add_custom_tag(&mut self, tag: &str) {
         let trimmed = tag.trim();
