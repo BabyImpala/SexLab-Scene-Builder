@@ -41,7 +41,7 @@ pub(crate) fn prefs_form(ui: &mut egui::Ui, state: &mut PrefsEditorState) -> Pre
                 PrefsPage::Import => import(ui, state, &mut action),
                 PrefsPage::Export => export(ui, state),
                 PrefsPage::StageEditor => stage_editor(ui, state, &mut action),
-                PrefsPage::Advanced => advanced(ui, state, &mut action),
+                PrefsPage::Diagnostics => diagnostics(ui, state, &mut action),
                 PrefsPage::About => about(ui),
             });
     });
@@ -160,12 +160,6 @@ fn general(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
 fn import(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAction) {
     switch(
         ui,
-        "Predictable hashes",
-        "Used by SLR export. Writes the pack/scene/stage hashes based on generally stable features of the imported pack.",
-        &mut state.draft.predictable_hashes,
-    );
-    switch(
-        ui,
         "Enforce official tags",
         "Renames and corrects tags to the official standards with built-in heuristics. May change tags the pack author chose. Doesn't rely on SLATE logs.",
         &mut state.draft.enforce_official_tags,
@@ -261,16 +255,24 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
             );
         },
     );
-    row(
+    if state.draft.export_scope == ExportScope::AllUnified {
+        row(
+            ui,
+            "Unified output folder",
+            "Folder that All packs (unified) creates in the location you choose.",
+            |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.draft.output_folder_name)
+                        .hint_text(constants::DEFAULT_OUTPUT_FOLDER),
+                );
+            },
+        );
+    }
+    switch(
         ui,
-        "Unified output folder",
-        "Folder that All packs (unified) creates in the location you choose.",
-        |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut state.draft.output_folder_name)
-                    .hint_text(constants::DEFAULT_OUTPUT_FOLDER),
-            );
-        },
+        "Predictable hashes",
+        "Used by SLR export. Writes the pack/scene/stage hashes based on generally stable features of the imported pack.",
+        &mut state.draft.predictable_hashes,
     );
     switch(
         ui,
@@ -283,18 +285,6 @@ fn export(ui: &mut egui::Ui, state: &mut PrefsEditorState) {
         "Include project .json",
         "Writes {PackName}.slsb.json to the folder each format reads, or _projects when several formats are exported.",
         &mut state.draft.include_slsb_json,
-    );
-    switch(
-        ui,
-        "Show the animation-clips tip",
-        "Before exporting, reminds you that .hkx clips aren’t written. Not shown when they are included.",
-        &mut state.draft.show_export_clip_tip,
-    );
-    switch(
-        ui,
-        "Warn before merging",
-        "Ask before exporting into a non-empty folder. Matching files are overwritten.",
-        &mut state.draft.warn_export_merge,
     );
 }
 
@@ -334,7 +324,21 @@ fn stage_editor(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut Pr
     }
 }
 
-fn advanced(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAction) {
+fn diagnostics(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsAction) {
+    let data_dir = Prefs::data_dir().map(|d| d.display().to_string());
+    row(
+        ui,
+        "Configs and logs",
+        data_dir.as_deref().unwrap_or("Settings and logs."),
+        |ui| {
+            if ui.button("Open log file").clicked() {
+                *action = PrefsAction::OpenLogFile;
+            }
+            if ui.button("Open folder").clicked() {
+                *action = PrefsAction::OpenDataDir;
+            }
+        },
+    );
     #[cfg(windows)]
     switch(
         ui,
@@ -348,19 +352,17 @@ fn advanced(ui: &mut egui::Ui, state: &mut PrefsEditorState, action: &mut PrefsA
         "Writes a readable .xml beside every Behavior .hkx the export generates.",
         &mut state.draft.keep_behavior_xml,
     );
-    let data_dir = Prefs::data_dir().map(|d| d.display().to_string());
-    row(
+    switch(
         ui,
-        "Files",
-        data_dir.as_deref().unwrap_or("Settings and logs."),
-        |ui| {
-            if ui.button("Open log file").clicked() {
-                *action = PrefsAction::OpenLogFile;
-            }
-            if ui.button("Open folder").clicked() {
-                *action = PrefsAction::OpenDataDir;
-            }
-        },
+        "Show the animation-clips tip",
+        "Before exporting, reminds you that .hkx clips aren’t written. Not shown when they are included.",
+        &mut state.draft.show_export_clip_tip,
+    );
+    switch(
+        ui,
+        "Warn before merging",
+        "Ask before exporting into a non-empty folder. Matching files are overwritten.",
+        &mut state.draft.warn_export_merge,
     );
     row(
         ui,

@@ -100,7 +100,7 @@ pub(crate) enum PrefsPage {
     Import,
     Export,
     StageEditor,
-    Advanced,
+    Diagnostics,
     About,
 }
 
@@ -110,7 +110,7 @@ impl PrefsPage {
         Self::Import,
         Self::Export,
         Self::StageEditor,
-        Self::Advanced,
+        Self::Diagnostics,
         Self::About,
     ];
 
@@ -120,7 +120,7 @@ impl PrefsPage {
             Self::Import => "Import",
             Self::Export => "Export",
             Self::StageEditor => "Stage Editor",
-            Self::Advanced => "Advanced",
+            Self::Diagnostics => "Diagnostics",
             Self::About => "About",
         }
     }
